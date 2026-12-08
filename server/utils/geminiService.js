@@ -1,4 +1,6 @@
-import { GoogleGenAI } from '@google/genai';
+import mongoose from 'mongoose';
+import { GoogleGenAI, Type } from '@google/genai';
+import Chunk from '../models/Chunk.js';
 
 const EXPECTED_DIMENSIONS = 768;
 const EMBED_BATCH_SIZE = 25;
@@ -50,6 +52,11 @@ function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+function isRetryableGeminiError(err) {
+  const status = err?.status || err?.statusCode;
+  return status === 429 || status === 503 || /rate|quota|temporar|unavailable/i.test(err?.message || '');
+}
+
 async function embedBatchWithRetry(ai, model, batch, taskType, maxRetries = 3) {
   let attempt = 0;
 
@@ -90,15 +97,13 @@ async function embedBatchWithRetry(ai, model, batch, taskType, maxRetries = 3) {
     } catch (err) {
       if (err instanceof GeminiServiceError) throw err;
 
-      const status = err?.status || err?.statusCode;
-      const isRetryable = status === 429 || status === 503 || /rate|quota|temporar/i.test(err?.message || '');
-
-      if (isRetryable && attempt < maxRetries) {
+      if (isRetryableGeminiError(err) && attempt < maxRetries) {
         attempt++;
         await sleep(800 * Math.pow(2, attempt - 1));
         continue;
       }
 
+      const status = err?.status || err?.statusCode;
       throw new GeminiServiceError(
         err?.message || 'Failed to generate embeddings via Gemini API.',
         status === 429 ? 429 : 502,
@@ -127,4 +132,344 @@ export async function generateEmbeddings(texts, { taskType = 'RETRIEVAL_DOCUMENT
   }
 
   return allVectors;
+}
+
+const DEFAULT_CHAT_MODEL = 'gemini-3.5-flash-lite';
+const FALLBACK_CHAT_MODELS = ['gemini-3.5-flash-lite', 'gemini-3.5-flash', 'gemini-3.8-flash'];
+
+async function generateContentWithRetry(ai, params, maxRetries = 2) {
+  const requestedModel = params.model || DEFAULT_CHAT_MODEL;
+  const candidateModels = [
+    requestedModel,
+    ...FALLBACK_CHAT_MODELS.filter((m) => m !== requestedModel),
+  ];
+
+  for (let mIdx = 0; mIdx < candidateModels.length; mIdx++) {
+    const model = candidateModels[mIdx];
+    let attempt = 0;
+
+    while (true) {
+      try {
+        return await ai.models.generateContent({ ...params, model });
+      } catch (err) {
+        const status = err?.status || err?.statusCode;
+        const msg = err?.message || '';
+        const isModelRetired =
+          status === 404 || /no longer available|not found|deprecated/i.test(msg);
+
+        if (isModelRetired && mIdx < candidateModels.length - 1) {
+          break; // Try next fallback model
+        }
+
+        if (isRetryableGeminiError(err) && attempt < maxRetries) {
+          attempt++;
+          await sleep(800 * Math.pow(2, attempt - 1));
+          continue;
+        }
+
+        throw new GeminiServiceError(
+          msg || 'Failed to generate response via Gemini API.',
+          status === 429 ? 429 : 502,
+          'GEMINI_GENERATION_FAILED'
+        );
+      }
+    }
+  }
+}
+
+/**
+ * Queries MongoDB Atlas $vectorSearch on queryleaf.chunks scoped to a single documentId.
+ */
+export async function retrieveRelevantChunks(documentId, queryVector, topK = 6) {
+  const objectId = new mongoose.Types.ObjectId(documentId);
+
+  try {
+    const results = await Chunk.aggregate([
+      {
+        $vectorSearch: {
+          index: 'vector_index',
+          path: 'embedding',
+          queryVector,
+          numCandidates: Math.max(topK * 10, 60),
+          limit: topK,
+          filter: { documentId: objectId },
+        },
+      },
+      {
+        $project: {
+          _id: 0,
+          text: 1,
+          pageNumber: 1,
+          chunkIndex: 1,
+          score: { $meta: 'vectorSearchScore' },
+        },
+      },
+    ]);
+
+    return results;
+  } catch (err) {
+    throw new GeminiServiceError(
+      `Vector search failed. Ensure MongoDB Atlas index "vector_index" on queryleaf.chunks indexes "embedding" (768 dims, cosine) and "documentId" (filter). Details: ${err.message}`,
+      500,
+      'VECTOR_SEARCH_FAILED'
+    );
+  }
+}
+
+/**
+ * Filters retrieved vector chunks so pure noise is excluded while preserving
+ * solid matches.
+ */
+export function selectGroundedChunks(chunks = []) {
+  if (!Array.isArray(chunks) || chunks.length === 0) return [];
+
+  const strongMatches = chunks.filter((c) => typeof c.score === 'number' && c.score >= 0.55);
+  if (strongMatches.length >= 2) return strongMatches;
+
+  const moderateMatches = chunks.filter((c) => typeof c.score === 'number' && c.score >= 0.45);
+  if (moderateMatches.length > 0) return moderateMatches.slice(0, 4);
+
+  return [];
+}
+
+/**
+ * Generates a grounded Markdown answer with inline [Page X] citations from retrieved PDF chunks.
+ */
+export async function generateGroundedAnswer({
+  question,
+  documentTitle,
+  chunks,
+  history = [],
+}) {
+  if (!chunks || chunks.length === 0) {
+    return {
+      answer:
+        'I could not find relevant information in this PDF to answer your question. Please try rephrasing or asking about topics covered in the document.',
+      citations: [],
+    };
+  }
+
+  const ai = getAiClient();
+  const model = process.env.GEMINI_CHAT_MODEL || DEFAULT_CHAT_MODEL;
+
+  const contextBlocks = chunks
+    .map((chunk, idx) => {
+      const pct = typeof chunk.score === 'number' ? Math.round(chunk.score * 100) : 0;
+      return `[Source ${idx + 1} | Page ${chunk.pageNumber} | Relevance ${pct}%]\n${chunk.text}`;
+    })
+    .join('\n\n---\n\n');
+
+  const systemInstruction = [
+    `You are QueryLeaf, an academic and technical PDF research assistant answering questions about "${documentTitle}".`,
+    'Rules you MUST follow strictly:',
+    '1. Answer ONLY using facts explicitly present in the provided PDF source excerpts below. Do NOT use outside knowledge or invent facts.',
+    '2. Cite every factual claim inline using exact [Page X] notation matching the source header (e.g., [Page 4]). Always keep each page in its own bracket like [Page 2] [Page 3], never [Page 2, 3].',
+    '3. If the provided excerpts do not contain enough information to answer the question, state clearly that the document does not mention or provide enough detail on that topic.',
+    '4. Be clear, concise, and structure multi-part answers using Markdown bullet points or bold key terms.',
+  ].join('\n');
+
+  const safeHistory = Array.isArray(history)
+    ? history
+        .filter(
+          (m) =>
+            m &&
+            (m.role === 'user' || m.role === 'model') &&
+            typeof m.content === 'string' &&
+            m.content.trim().length > 0
+        )
+        .slice(-6)
+        .map((m) => ({
+          role: m.role,
+          parts: [{ text: m.content.trim() }],
+        }))
+    : [];
+
+  const currentTurn = {
+    role: 'user',
+    parts: [
+      {
+        text: `PDF Source Excerpts:\n\n${contextBlocks}\n\n---\n\nUser Question: ${question}`,
+      },
+    ],
+  };
+
+  const response = await generateContentWithRetry(ai, {
+    model,
+    contents: [...safeHistory, currentTurn],
+    config: {
+      systemInstruction,
+      temperature: 0.2,
+    },
+  });
+
+  const answerText =
+    response?.text?.trim() ||
+    'I could not generate an answer from the retrieved sections. Please try again.';
+
+  const citations = chunks.map((chunk) => ({
+    pageNumber: chunk.pageNumber,
+    chunkIndex: chunk.chunkIndex,
+    score: Number((chunk.score ?? 0).toFixed(4)),
+    snippet:
+      chunk.text.length > 320 ? `${chunk.text.slice(0, 317).trimEnd()}...` : chunk.text,
+  }));
+
+  return { answer: answerText, citations };
+}
+
+const STUDY_SCHEMAS = {
+  summary: {
+    type: Type.OBJECT,
+    properties: {
+      title: { type: Type.STRING },
+      overview: { type: Type.STRING },
+      keyConcepts: {
+        type: Type.ARRAY,
+        items: {
+          type: Type.OBJECT,
+          properties: {
+            heading: { type: Type.STRING },
+            summary: { type: Type.STRING },
+            pageNumber: { type: Type.INTEGER },
+          },
+          required: ['heading', 'summary', 'pageNumber'],
+        },
+      },
+      takeaways: {
+        type: Type.ARRAY,
+        items: { type: Type.STRING },
+      },
+    },
+    required: ['title', 'overview', 'keyConcepts', 'takeaways'],
+  },
+  flashcards: {
+    type: Type.OBJECT,
+    properties: {
+      cards: {
+        type: Type.ARRAY,
+        items: {
+          type: Type.OBJECT,
+          properties: {
+            front: { type: Type.STRING },
+            back: { type: Type.STRING },
+            pageNumber: { type: Type.INTEGER },
+          },
+          required: ['front', 'back', 'pageNumber'],
+        },
+      },
+    },
+    required: ['cards'],
+  },
+  quiz: {
+    type: Type.OBJECT,
+    properties: {
+      questions: {
+        type: Type.ARRAY,
+        items: {
+          type: Type.OBJECT,
+          properties: {
+            question: { type: Type.STRING },
+            options: {
+              type: Type.ARRAY,
+              items: { type: Type.STRING },
+            },
+            correctIndex: { type: Type.INTEGER },
+            explanation: { type: Type.STRING },
+            pageNumber: { type: Type.INTEGER },
+          },
+          required: ['question', 'options', 'correctIndex', 'explanation', 'pageNumber'],
+        },
+      },
+    },
+    required: ['questions'],
+  },
+};
+
+/**
+ * Generates structured JSON study materials (summary, flashcards, or quiz)
+ * grounded across representative chunks of the PDF.
+ */
+export async function generateStudyTools({
+  mode,
+  documentTitle,
+  chunks,
+  count,
+}) {
+  const schema = STUDY_SCHEMAS[mode];
+  if (!schema) {
+    throw new GeminiServiceError(`Unsupported study tool mode: ${mode}`, 400, 'INVALID_STUDY_MODE');
+  }
+
+  if (!chunks || chunks.length === 0) {
+    throw new GeminiServiceError(
+      'No indexed chunks found for this document.',
+      404,
+      'NO_CHUNKS_FOUND'
+    );
+  }
+
+  const ai = getAiClient();
+  const model = process.env.GEMINI_CHAT_MODEL || DEFAULT_CHAT_MODEL;
+
+  const contextBlocks = chunks
+    .map((c) => `[Page ${c.pageNumber}]\n${c.text}`)
+    .join('\n\n---\n\n');
+
+  const modePrompt =
+    mode === 'summary'
+      ? `Create a comprehensive, well-structured study summary for "${documentTitle}". Include a concise overview, 4-8 key concepts (each grounded with its accurate pageNumber), and 4-6 actionable takeaways.`
+      : mode === 'flashcards'
+        ? `Create exactly ${count} high-value study flashcards for "${documentTitle}". Each card must have a clear question/prompt on "front", a concise accurate answer on "back", and the exact "pageNumber" where it appears.`
+        : `Create exactly ${count} multiple-choice quiz questions for "${documentTitle}". Each question must have exactly 4 distinct options, a zero-based "correctIndex" (0 to 3), a clear "explanation", and the exact "pageNumber" reference.`;
+
+  const response = await generateContentWithRetry(ai, {
+    model,
+    contents: `Document Excerpts:\n\n${contextBlocks}\n\n---\n\nTask: ${modePrompt}`,
+    config: {
+      systemInstruction:
+        'You are QueryLeaf Study Engine. Generate structured study material strictly grounded in the provided document excerpts. Every pageNumber must match a [Page X] present in the excerpts. Output valid JSON matching the requested schema.',
+      responseMimeType: 'application/json',
+      responseSchema: schema,
+      temperature: 0.3,
+    },
+  });
+
+  const rawJson = response?.text?.trim();
+  if (!rawJson) {
+    throw new GeminiServiceError(
+      'Gemini returned an empty response while generating study materials.',
+      502,
+      'GEMINI_EMPTY_JSON'
+    );
+  }
+
+  let parsed;
+  try {
+    parsed = JSON.parse(rawJson);
+  } catch {
+    throw new GeminiServiceError(
+      'Gemini returned malformed JSON for study materials.',
+      502,
+      'GEMINI_INVALID_JSON'
+    );
+  }
+
+  // Normalize quiz bounds defensively
+  if (mode === 'quiz' && Array.isArray(parsed.questions)) {
+    parsed.questions = parsed.questions.map((q) => {
+      const options = Array.isArray(q.options) ? q.options.slice(0, 4) : [];
+      const maxIdx = Math.max(0, options.length - 1);
+      const safeIdx =
+        typeof q.correctIndex === 'number'
+          ? Math.min(maxIdx, Math.max(0, Math.round(q.correctIndex)))
+          : 0;
+      return {
+        ...q,
+        options,
+        correctIndex: safeIdx,
+      };
+    });
+  }
+
+  return parsed;
 }
