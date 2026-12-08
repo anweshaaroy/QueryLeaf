@@ -2,21 +2,69 @@ import 'dotenv/config';
 import express from 'express';
 import cors from 'cors';
 import multer from 'multer';
+import rateLimit from 'express-rate-limit';
 import { connectDB, getDbStatus } from './config/db.js';
 import documentRoutes from './routes/documentRoutes.js';
 import chatRoutes from './routes/chatRoutes.js';
 
 const app = express();
 const PORT = Number(process.env.PORT) || 5000;
-const CLIENT_URL = process.env.CLIENT_URL || 'http://localhost:5173';
+const allowedOrigins = (process.env.CLIENT_URL || 'http://localhost:5173')
+  .split(',')
+  .map((origin) => origin.trim())
+  .filter(Boolean);
+
+app.disable('x-powered-by');
+app.set('trust proxy', 1);
+
+app.use((_req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  next();
+});
 
 app.use(
   cors({
-    origin: CLIENT_URL,
+    origin: (origin, callback) => {
+      if (!origin || allowedOrigins.includes(origin)) {
+        return callback(null, true);
+      }
+      const corsErr = new Error('Origin not allowed by CORS policy.');
+      corsErr.statusCode = 403;
+      corsErr.code = 'CORS_FORBIDDEN';
+      return callback(corsErr);
+    },
     credentials: true,
   })
 );
 app.use(express.json({ limit: '2mb' }));
+
+const createRateLimiter = (max, message) =>
+  rateLimit({
+    windowMs: 15 * 60 * 1000,
+    max,
+    standardHeaders: true,
+    legacyHeaders: false,
+    handler: (_req, res) => {
+      res.status(429).json({
+        success: false,
+        error: {
+          code: 'RATE_LIMIT_EXCEEDED',
+          message,
+        },
+      });
+    },
+  });
+
+const uploadLimiter = createRateLimiter(
+  20,
+  'Too many PDF uploads from this IP. Please try again in 15 minutes.'
+);
+const chatLimiter = createRateLimiter(
+  60,
+  'Too many AI chat requests from this IP. Please try again shortly.'
+);
 
 // Health check endpoint
 app.get('/api/health', (_req, res) => {
@@ -28,8 +76,9 @@ app.get('/api/health', (_req, res) => {
 });
 
 // API Routes
+app.use('/api/documents/upload', uploadLimiter);
 app.use('/api/documents', documentRoutes);
-app.use('/api/chat', chatRoutes);
+app.use('/api/chat', chatLimiter, chatRoutes);
 
 // 404 fallback for unknown API routes
 app.use('/api', (_req, res) => {
