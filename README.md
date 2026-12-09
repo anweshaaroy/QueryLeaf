@@ -1,37 +1,87 @@
-﻿# QueryLeaf
+﻿<p align="center">
+  <img src="assets/banner.svg" alt="QueryLeaf Banner" width="100%" />
+</p>
 
-**Smart RAG & PDF Assistant** powered by the MERN Stack, MongoDB Atlas Vector Search, and Google Gemini API.
+<div align="center">
 
-Upload PDF documents, index their content page-by-page with 768-dimension semantic embeddings, ask grounded questions with clickable `[Page X]` citations, and generate AI study materials (Summaries, Flip Flashcards, and Interactive Quizzes).
+# 🌿 QueryLeaf
+
+**Smart RAG & PDF Assistant with Page-Aware Vector Search, Inline Citations & AI Study Tools**
+
+<p>
+  <img src="https://img.shields.io/badge/React-19.3-38bdf8?style=flat-square&logo=react&logoColor=white" alt="React 19.3" />
+  <img src="https://img.shields.io/badge/Vite-8.4-646cff?style=flat-square&logo=vite&logoColor=white" alt="Vite 8.4" />
+  <img src="https://img.shields.io/badge/Tailwind_CSS-4.3-06b6d4?style=flat-square&logo=tailwindcss&logoColor=white" alt="Tailwind CSS 4.3" />
+  <img src="https://img.shields.io/badge/Node.js-%E2%89%A520-339933?style=flat-square&logo=nodedotjs&logoColor=white" alt="Node.js" />
+  <img src="https://img.shields.io/badge/Express-5.3-0f172a?style=flat-square&logo=express&logoColor=white" alt="Express 5.3" />
+  <img src="https://img.shields.io/badge/MongoDB-Atlas_Vector_Search-10b981?style=flat-square&logo=mongodb&logoColor=white" alt="MongoDB Atlas" />
+  <img src="https://img.shields.io/badge/Google_Gemini-3.5_Flash_Lite-4285f4?style=flat-square&logo=googlegemini&logoColor=white" alt="Google Gemini" />
+  <img src="https://img.shields.io/badge/Embeddings-768--d_Cosine-059669?style=flat-square" alt="768-d Cosine Embeddings" />
+</p>
+
+<p>
+  A full-stack MERN + RAG workspace that extracts PDFs page-by-page, indexes normalized 768-dimension semantic vectors in <strong>MongoDB Atlas</strong>, grounds every <strong>Google Gemini</strong> answer to clickable <code>[Page X]</code> citations, and generates interactive summaries, flashcards, and quizzes.
+</p>
+
+</div>
 
 ---
 
-## Features
+## 🌿 Overview
 
-- **Page-Aware PDF Ingestion:** Extracts text per page (`pdf-parse`), detects unreadable/scanned PDFs (`422`), and creates boundary-aware overlapping chunks (`~600–800` chars, `120`-char overlap).
-- **768-Dimension Semantic Indexing:** Generates L2-normalized 768-d vectors (`gemini-embedding-001` via `@google/genai`) stored in MongoDB Atlas (`queryleaf.chunks`).
-- **Grounded Q&A with Inline Citations:** Runs `$vectorSearch` scoped by `documentId` and synthesizes answers strictly from retrieved chunks with clickable `[Page X]` pills and expandable source cards.
-- **AI Study Tools Modal:** Generates structured JSON **Summaries**, **3D Flip Flashcards**, and **Scored Multiple-Choice Quizzes** across representative pages of the active PDF.
-- **Emerald / Slate Dark-Mode UI:** Built with React, Vite, Tailwind CSS v4, and isolated per-document chat & study caches.
-- **Production Hardening:** Rate limiting (`express-rate-limit`), CORS origin allowlist, MIME + `%PDF-` magic-byte checks, and atomic upload rollback on failure.
+**QueryLeaf** turns static PDF documents into an interactive, hallucination-resistant research and study workspace. Instead of feeding entire PDFs blindly into a prompt or losing page context, QueryLeaf extracts text per page, splits content into overlapping boundary-aware chunks (`~600–800` characters), generates L2-normalized **768-dimension** embeddings (`gemini-embedding-001`), and retrieves only the relevant passages for your active document using **MongoDB Atlas `$vectorSearch`**.
+
+Every response is grounded strictly in retrieved excerpts with clickable `[Page X]` citation badges and expandable source cards, alongside a built-in **AI Study Tools** engine for instant revision.
 
 ---
 
-## Tech Stack
+## ✨ Key Features
+
+- **📄 Page-Aware PDF Ingestion:** Uses `pdf-parse` with a custom `pagerender` hook to track exact `pageNumber` metadata, guards against scanned/image-only PDFs (`422`), and chunks cleanly on sentence boundaries with `120`-char overlap.
+- **🧭 Scoped Vector Retrieval (`$vectorSearch`):** Queries `queryleaf.chunks` via `vector_index` (`cosine`, `768` dims) pre-filtered by `documentId` so multi-PDF workspaces never leak context across documents.
+- **📌 Clickable Inline Citations:** Answers embed `[Page X]` pills directly in Markdown; clicking any pill highlights and expands the matching `CitationCard` with its relevance score and excerpt snippet.
+- **🎓 AI Study Tools Modal:** Generates strict JSON-schema study materials across representative pages of the active PDF:
+  - **Summary:** Document overview, page-referenced key concepts, and takeaways.
+  - **Flashcards:** Interactive 3D flip-card deck with page references.
+  - **Quiz:** Auto-graded multiple-choice questions with explanations and live score tracking.
+- **🛡️ Production Hardening:** `express-rate-limit` on upload/chat endpoints, `CLIENT_URL` CORS allowlist, security headers (`nosniff`, `DENY`), MIME + `%PDF-` magic-byte checks, and atomic upload rollback on failure.
+- **🎨 Emerald / Slate Dark UI:** Responsive React + Tailwind CSS v4 interface with isolated per-document chat histories and study caches.
+
+---
+
+## 🧠 Architecture & RAG Pipeline
+
+```mermaid
+flowchart LR
+    A["PDF Upload\n(Multer 15 MB)"] --> B["Page-Aware Extraction\n(pdf-parse)"]
+    B --> C["Overlapping Chunker\n(~600–800 chars)"]
+    C --> D["768-d Embeddings\n(gemini-embedding-001 + L2)"]
+    D --> E[("MongoDB Atlas\nqueryleaf.chunks\n(vector_index)")]
+    F["User Question"] --> G["Query Embedding\n(RETRIEVAL_QUERY)"]
+    G --> E
+    E -->|"Top-K Cosine Chunks\n(filtered by documentId)"| H["Gemini Synthesis\n(gemini-3.5-flash-lite)"]
+    H --> I["Markdown Answer\n+ Clickable [Page X] Citations"]
+```
+
+---
+
+## 🛠️ Tech Stack
 
 | Layer | Technologies |
 | :--- | :--- |
-| **Frontend** | React 19, Vite, Tailwind CSS v4, Axios, Lucide React, `react-markdown` |
-| **Backend** | Node.js (ESM), Express.js, Mongoose, Multer (`memoryStorage`), `pdf-parse`, `express-rate-limit` |
-| **Database** | MongoDB Atlas (`queryleaf` database + `$vectorSearch` `vector_index`) |
-| **AI Models** | `@google/genai` (`gemini-embedding-001` @ 768 dims, `gemini-3.5-flash-lite` w/ fallback) |
+| **Frontend** | React `19.3`, Vite `8.4`, Tailwind CSS `4.3`, Axios, Lucide React, `react-markdown` |
+| **Backend** | Node.js (ESM), Express `5.3`, Mongoose `9.13`, Multer (`memoryStorage`), `pdf-parse`, `express-rate-limit` |
+| **Database** | MongoDB Atlas (`queryleaf` database · `documents` & `chunks` collections + `vector_index`) |
+| **AI Models** | `@google/genai` (`gemini-embedding-001` @ `768` dims, `gemini-3.5-flash-lite` w/ model fallback) |
 
 ---
 
-## Project Structure
+## 📁 Project Structure
 
 ```text
 QueryLeaf/
+├── assets/
+│   └── banner.svg
 ├── client/
 │   ├── .env.example
 │   ├── index.html
@@ -67,10 +117,9 @@ QueryLeaf/
 
 ---
 
-## Prerequisites & Setup
+## 🗄️ MongoDB Atlas Vector Index Setup
 
-### 1. MongoDB Atlas Vector Index
-In your MongoDB Atlas cluster, create a Vector Search index named **`vector_index`** on the **`queryleaf.chunks`** collection:
+In your MongoDB Atlas cluster, create a **Vector Search** index named **`vector_index`** on the **`queryleaf.chunks`** collection:
 
 ```json
 {
@@ -89,6 +138,16 @@ In your MongoDB Atlas cluster, create a Vector Search index named **`vector_inde
 }
 ```
 
+---
+
+## 🚀 Getting Started
+
+### 1. Clone the Repository
+```bash
+git clone https://github.com/anweshaaroy/QueryLeaf.git
+cd QueryLeaf
+```
+
 ### 2. Backend Setup (`server/`)
 ```bash
 cd server
@@ -96,50 +155,53 @@ npm install
 cp .env.example .env
 ```
 
-Edit `server/.env` with your credentials:
+Update `server/.env` with your MongoDB Atlas URI and Google Gemini API key:
 ```env
 PORT=5000
 CLIENT_URL=http://localhost:5173
+
 MONGODB_URI=mongodb+srv://<username>:<password>@<cluster>.mongodb.net/queryleaf?retryWrites=true&w=majority
 MONGODB_DB_NAME=queryleaf
+
 GEMINI_API_KEY=your_gemini_api_key
 GEMINI_EMBEDDING_MODEL=gemini-embedding-001
 GEMINI_CHAT_MODEL=gemini-3.5-flash-lite
 ```
 
-Start the backend:
+Start the backend API server:
 ```bash
 npm run dev
 ```
 
 ### 3. Frontend Setup (`client/`)
+Open a second terminal:
 ```bash
 cd client
 npm install
 npm run dev
 ```
 
-Open **`http://localhost:5173`** in your browser.
+Visit **`http://localhost:5173`** in your browser.
 
 ---
 
-## REST API Reference
+## 📡 REST API Reference
 
-| Method | Endpoint | Description |
+| Method | Endpoint | Purpose |
 | :--- | :--- | :--- |
-| `GET` | `/api/health` | Server & MongoDB Atlas connection status |
-| `POST` | `/api/documents/upload` | Upload PDF (`pdf` field, max `15 MB`), chunk, embed, & store |
+| `GET` | `/api/health` | Server & MongoDB Atlas connection health check |
+| `POST` | `/api/documents/upload` | Upload PDF (`pdf` field, max `15 MB`), extract pages, chunk, & embed |
 | `GET` | `/api/documents` | List indexed PDFs sorted newest first |
-| `DELETE` | `/api/documents/:id` | Cascade delete a PDF and all its vector chunks |
+| `DELETE` | `/api/documents/:id` | Cascade delete a PDF document and all its vector chunks |
 | `POST` | `/api/chat/ask` | Semantic `$vectorSearch` + grounded answer with `[Page X]` citations |
-| `POST` | `/api/chat/study-tools` | Generate `summary`, `flashcards`, or `quiz` JSON |
+| `POST` | `/api/chat/study-tools` | Generate structured JSON for `summary`, `flashcards`, or `quiz` |
 
 ---
 
-## Production Build
+## 📦 Production Build
 
 ```bash
-# Build frontend static bundle (client/dist)
+# Build optimized frontend bundle (client/dist)
 cd client
 npm run build
 

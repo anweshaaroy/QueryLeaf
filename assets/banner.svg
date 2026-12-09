@@ -1,0 +1,43 @@
+<svg width="1200" height="260" viewBox="0 0 1200 260" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="bgGrad" x1="0" y1="0" x2="1200" y2="260" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#020617" />
+      <stop offset="50%" stop-color="#0f172a" />
+      <stop offset="100%" stop-color="#064e3b" />
+    </linearGradient>
+    <linearGradient id="wave1" x1="0" y1="150" x2="1200" y2="260" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#10b981" stop-opacity="0.16" />
+      <stop offset="100%" stop-color="#059669" stop-opacity="0.32" />
+    </linearGradient>
+    <linearGradient id="wave2" x1="0" y1="180" x2="1200" y2="260" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#047857" stop-opacity="0.22" />
+      <stop offset="100%" stop-color="#34d399" stop-opacity="0.24" />
+    </linearGradient>
+    <radialGradient id="glow" cx="50%" cy="42%" r="48%">
+      <stop offset="0%" stop-color="#10b981" stop-opacity="0.24" />
+      <stop offset="100%" stop-color="#10b981" stop-opacity="0" />
+    </radialGradient>
+    <clipPath id="rounded">
+      <rect width="1200" height="260" rx="18" />
+    </clipPath>
+  </defs>
+
+  <g clip-path="url(#rounded)">
+    <rect width="1200" height="260" fill="url(#bgGrad)" />
+    <ellipse cx="600" cy="110" rx="520" ry="130" fill="url(#glow)" />
+
+    <path d="M0 190 C 260 140, 480 230, 760 180 C 960 145, 1080 175, 1200 155 L 1200 260 L 0 260 Z" fill="url(#wave1)" />
+    <path d="M0 218 C 320 250, 560 175, 860 215 C 1020 236, 1120 195, 1200 205 L 1200 260 L 0 260 Z" fill="url(#wave2)" />
+
+    <rect x="0.75" y="0.75" width="1198.5" height="258.5" rx="17.25" stroke="#10b981" stroke-opacity="0.25" stroke-width="1.5" />
+
+    <!-- Leaf Emblem + Title -->
+    <text x="600" y="124" text-anchor="middle" fill="#f8fafc" font-family="Segoe UI, Inter, system-ui, -apple-system, sans-serif" font-size="56" font-weight="800" letter-spacing="-1">
+      Query<tspan fill="#34d399">Leaf</tspan>
+    </text>
+
+    <text x="600" y="164" text-anchor="middle" fill="#cbd5e1" font-family="Segoe UI, Inter, system-ui, -apple-system, sans-serif" font-size="19" font-weight="500" letter-spacing="0.2">
+      Smart RAG &amp; PDF Assistant · Page-Aware Vector Search &amp; Inline Citations
+    </text>
+  </g>
+</svg>
