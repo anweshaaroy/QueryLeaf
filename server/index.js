@@ -70,7 +70,15 @@ const chatLimiter = createRateLimiter(
   'Too many AI chat requests from this IP. Please try again shortly.'
 );
 
-// Health check endpoint
+// Root & health check endpoints
+app.get('/', (_req, res) => {
+  res.status(200).json({
+    ok: true,
+    service: 'queryleaf-server',
+    health: '/api/health',
+  });
+});
+
 app.get('/api/health', (_req, res) => {
   res.status(200).json({
     ok: true,

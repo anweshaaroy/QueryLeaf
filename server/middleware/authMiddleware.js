@@ -38,10 +38,11 @@ function verifySignedGuestId(cookieValue) {
 }
 
 function cookieOptions(maxAge) {
+  const isProd = process.env.NODE_ENV === 'production';
   return {
     httpOnly: true,
-    sameSite: 'lax',
-    secure: process.env.NODE_ENV === 'production',
+    sameSite: isProd ? 'none' : 'lax',
+    secure: isProd,
     maxAge,
     path: '/',
   };
@@ -53,7 +54,13 @@ export function setAuthCookie(res, userId) {
 }
 
 export function clearAuthCookie(res) {
-  res.clearCookie(AUTH_COOKIE, { path: '/' });
+  const isProd = process.env.NODE_ENV === 'production';
+  res.clearCookie(AUTH_COOKIE, {
+    httpOnly: true,
+    sameSite: isProd ? 'none' : 'lax',
+    secure: isProd,
+    path: '/',
+  });
 }
 
 /**
