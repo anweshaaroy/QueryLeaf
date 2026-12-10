@@ -10,6 +10,9 @@ import {
   HelpCircle,
   Loader2,
   WifiOff,
+  LogIn,
+  LogOut,
+  UserCheck,
 } from 'lucide-react';
 import PdfUploader from './PdfUploader.jsx';
 
@@ -33,6 +36,9 @@ export default function Sidebar({
   mobileOpen,
   onCloseMobile,
   backendOffline,
+  authState,
+  onOpenAuth,
+  onLogout,
 }) {
   const [confirmDeleteId, setConfirmDeleteId] = useState(null);
   const [deletingId, setDeletingId] = useState(null);
@@ -49,10 +55,13 @@ export default function Sidebar({
   };
 
   const activeDoc = documents.find((d) => d._id === activeDocId) || null;
+  const quota = authState?.quota;
+  const docsPercent = quota
+    ? Math.min(100, Math.round((quota.docsUsed / quota.docsLimit) * 100))
+    : 0;
 
   return (
     <>
-      {/* Mobile backdrop */}
       {mobileOpen && (
         <div
           className="fixed inset-0 z-30 bg-slate-950/75 backdrop-blur-xs md:hidden"
@@ -76,7 +85,7 @@ export default function Sidebar({
               <h1 className="text-base font-bold tracking-tight text-slate-100">
                 Query<span className="text-emerald-400">Leaf</span>
               </h1>
-              <p className="text-[11px] text-slate-400">Smart RAG & PDF Assistant</p>
+              <p className="text-[11px] text-slate-400">Smart RAG & PDF Portal</p>
             </div>
           </div>
 
@@ -99,15 +108,16 @@ export default function Sidebar({
           />
         </div>
 
-        {/* Document Library */}
+        {/* Document Library + Quota */}
         <div className="flex min-h-0 flex-1 flex-col">
-          <div className="flex items-center justify-between px-4 pt-3.5 pb-2">
+          <div className="flex items-center justify-between px-4 pt-3.5 pb-1.5">
             <span className="text-[11px] font-semibold tracking-wider text-slate-400 uppercase">
-              PDF Library ({documents.length})
+              PDF Library ({documents.length}
+              {quota ? `/${quota.docsLimit}` : ''})
             </span>
             {backendOffline && (
               <span
-                title="Backend API offline (expected until Phase 2)"
+                title="Backend API offline"
                 className="inline-flex items-center gap-1 rounded-full bg-amber-500/10 px-2 py-0.5 text-[10px] font-medium text-amber-300 ring-1 ring-amber-500/20"
               >
                 <WifiOff className="h-2.5 w-2.5" />
@@ -115,6 +125,21 @@ export default function Sidebar({
               </span>
             )}
           </div>
+
+          {quota && (
+            <div className="mx-4 mb-2.5 space-y-1">
+              <div className="h-1 w-full overflow-hidden rounded-full bg-slate-800">
+                <div
+                  className="h-full rounded-full bg-emerald-500/80 transition-all duration-300"
+                  style={{ width: `${docsPercent}%` }}
+                />
+              </div>
+              <div className="flex justify-between font-mono text-[10px] text-slate-500">
+                <span>Daily Q&A: {quota.questionsToday}/{quota.dailyLimit}</span>
+                <span>{authState?.isAuthenticated ? 'Permanent' : 'Guest · 7d TTL'}</span>
+              </div>
+            </div>
+          )}
 
           <div className="flex-1 space-y-1.5 overflow-y-auto px-3 pb-4">
             {isLoadingDocs ? (
@@ -129,9 +154,9 @@ export default function Sidebar({
             ) : documents.length === 0 ? (
               <div className="mt-4 rounded-xl border border-slate-800/80 bg-slate-950/40 p-4 text-center">
                 <FileText className="mx-auto h-7 w-7 text-slate-600" />
-                <p className="mt-2 text-xs font-medium text-slate-300">No PDFs indexed yet</p>
+                <p className="mt-2 text-xs font-medium text-slate-300">No PDFs in your workspace</p>
                 <p className="mt-1 text-[11px] leading-relaxed text-slate-500">
-                  Upload a PDF above to start asking page-cited questions or generating study guides.
+                  Your uploads are private to this session. Sign in anytime to sync across devices.
                 </p>
               </div>
             ) : (
@@ -190,7 +215,6 @@ export default function Sidebar({
                       </div>
                     </div>
 
-                    {/* Inline Delete Controls */}
                     <div
                       className="flex shrink-0 items-center gap-1"
                       onClick={(e) => e.stopPropagation()}
@@ -286,6 +310,46 @@ export default function Sidebar({
               Quiz
             </button>
           </div>
+        </div>
+
+        {/* Account / Guest Footer */}
+        <div className="border-t border-slate-800/80 bg-slate-950/60 px-4 py-3">
+          {authState?.isAuthenticated && authState?.user ? (
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex min-w-0 items-center gap-2.5">
+                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-emerald-500/20 text-emerald-400">
+                  <UserCheck className="h-4 w-4" />
+                </div>
+                <div className="min-w-0">
+                  <p className="truncate text-xs font-semibold text-slate-100">
+                    {authState.user.name}
+                  </p>
+                  <p className="truncate text-[10px] text-slate-400">{authState.user.email}</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={onLogout}
+                className="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-800 px-2.5 py-1.5 text-[11px] font-medium text-slate-300 hover:border-rose-500/40 hover:text-rose-300"
+                title="Sign out"
+              >
+                <LogOut className="h-3 w-3" />
+                Sign Out
+              </button>
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={() => {
+                onOpenAuth();
+                onCloseMobile?.();
+              }}
+              className="flex w-full items-center justify-center gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs font-semibold text-emerald-300 transition hover:bg-emerald-500/20"
+            >
+              <LogIn className="h-3.5 w-3.5" />
+              Sign In / Save Permanently
+            </button>
+          )}
         </div>
       </aside>
     </>

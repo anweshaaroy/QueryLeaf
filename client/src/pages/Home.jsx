@@ -1,13 +1,18 @@
 import { useCallback, useEffect, useState } from 'react';
-import { AlertCircle, X } from 'lucide-react';
+import { AlertCircle, CheckCircle2, X } from 'lucide-react';
 import Sidebar from '../components/Sidebar.jsx';
 import ChatWindow from '../components/ChatWindow.jsx';
 import StudyToolsModal from '../components/StudyToolsModal.jsx';
+import AuthModal from '../components/AuthModal.jsx';
 import {
+  getAuthMe,
+  logoutUser,
   getDocuments,
   uploadDocument,
   deleteDocument,
-  askQuestion,
+  getChatHistory,
+  clearChatHistory,
+  askQuestionStream,
   generateStudyTool,
   extractErrorMessage,
   isBackendOfflineError,
@@ -19,7 +24,16 @@ export default function Home() {
   const [isLoadingDocs, setIsLoadingDocs] = useState(true);
   const [backendOffline, setBackendOffline] = useState(false);
 
+  const [authState, setAuthState] = useState({
+    isAuthenticated: false,
+    user: null,
+    quota: null,
+  });
+  const [authModalOpen, setAuthModalOpen] = useState(false);
+
   const [chatsByDoc, setChatsByDoc] = useState({});
+  const [loadedHistoryIds, setLoadedHistoryIds] = useState({});
+  const [loadingHistoryDocId, setLoadingHistoryDocId] = useState(null);
   const [askingDocIds, setAskingDocIds] = useState({});
   const [studyCacheByDoc, setStudyCacheByDoc] = useState({});
 
@@ -37,32 +51,74 @@ export default function Home() {
   });
 
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
-  const [toastError, setToastError] = useState(null);
+  const [toast, setToast] = useState(null); // { type: 'error' | 'info', message: string }
 
-  const loadDocuments = useCallback(async () => {
+  const showToast = useCallback((type, message) => {
+    setToast({ type, message });
+  }, []);
+
+  const refreshWorkspace = useCallback(async () => {
     setIsLoadingDocs(true);
     try {
-      const docs = await getDocuments();
-      setDocuments(docs);
+      const [me, docsRes] = await Promise.all([getAuthMe(), getDocuments()]);
+      setAuthState({
+        isAuthenticated: Boolean(me.isAuthenticated),
+        user: me.user || null,
+        quota: docsRes.quota || me.quota || null,
+      });
+      setDocuments(docsRes.documents);
       setBackendOffline(false);
       setActiveDocId((prev) => {
-        if (prev && docs.some((d) => d._id === prev)) return prev;
-        return docs[0]?._id || null;
+        if (prev && docsRes.documents.some((d) => d._id === prev)) return prev;
+        return docsRes.documents[0]?._id || null;
       });
     } catch (err) {
       if (isBackendOfflineError(err)) {
         setBackendOffline(true);
       } else {
-        setToastError(extractErrorMessage(err, 'Failed to load PDF library.'));
+        showToast('error', extractErrorMessage(err, 'Failed to load workspace.'));
       }
     } finally {
       setIsLoadingDocs(false);
     }
-  }, []);
+  }, [showToast]);
 
   useEffect(() => {
-    loadDocuments();
-  }, [loadDocuments]);
+    refreshWorkspace();
+  }, [refreshWorkspace]);
+
+  // Fetch saved MongoDB conversation when selecting a document
+  useEffect(() => {
+    if (!activeDocId || loadedHistoryIds[activeDocId]) return;
+
+    let cancelled = false;
+    const fetchHistory = async () => {
+      setLoadingHistoryDocId(activeDocId);
+      try {
+        const savedMessages = await getChatHistory(activeDocId);
+        if (!cancelled) {
+          setChatsByDoc((prev) => ({
+            ...prev,
+            [activeDocId]: savedMessages,
+          }));
+          setLoadedHistoryIds((prev) => ({ ...prev, [activeDocId]: true }));
+        }
+      } catch (err) {
+        if (!cancelled && !isBackendOfflineError(err)) {
+          setLoadedHistoryIds((prev) => ({ ...prev, [activeDocId]: true }));
+        }
+      } finally {
+        if (!cancelled) {
+          setLoadingHistoryDocId((curr) => (curr === activeDocId ? null : curr));
+        }
+      }
+    };
+
+    fetchHistory();
+    return () => {
+      cancelled = true;
+    };
+  }, [activeDocId, loadedHistoryIds]);
 
   const handleUpload = async (file) => {
     setUploadState({
@@ -74,17 +130,26 @@ export default function Home() {
     });
 
     try {
-      const createdDoc = await uploadDocument(file, (percent) => {
-        setUploadState((prev) => ({
-          ...prev,
-          progress: percent,
-          indexing: percent >= 100,
-        }));
-      });
+      const { document: createdDoc, duplicate, message, quota } = await uploadDocument(
+        file,
+        (percent) => {
+          setUploadState((prev) => ({
+            ...prev,
+            progress: percent,
+            indexing: percent >= 100,
+          }));
+        }
+      );
 
       setDocuments((prev) => [createdDoc, ...prev.filter((d) => d._id !== createdDoc._id)]);
       setActiveDocId(createdDoc._id);
       setBackendOffline(false);
+      if (quota) {
+        setAuthState((prev) => ({ ...prev, quota }));
+      }
+      if (duplicate) {
+        showToast('info', message || `"${createdDoc.fileName}" is already in your library.`);
+      }
       setUploadState({
         uploading: false,
         indexing: false,
@@ -108,7 +173,7 @@ export default function Home() {
 
   const handleDeleteDoc = async (docId) => {
     try {
-      await deleteDocument(docId);
+      const res = await deleteDocument(docId);
       setDocuments((prev) => {
         const remaining = prev.filter((d) => d._id !== docId);
         setActiveDocId((currActive) =>
@@ -117,19 +182,38 @@ export default function Home() {
         return remaining;
       });
 
+      if (res.quota) {
+        setAuthState((prev) => ({ ...prev, quota: res.quota }));
+      }
+
       setChatsByDoc((prev) => {
         const next = { ...prev };
         delete next[docId];
         return next;
       });
-
+      setLoadedHistoryIds((prev) => {
+        const next = { ...prev };
+        delete next[docId];
+        return next;
+      });
       setStudyCacheByDoc((prev) => {
         const next = { ...prev };
         delete next[docId];
         return next;
       });
     } catch (err) {
-      setToastError(extractErrorMessage(err, 'Failed to delete document.'));
+      showToast('error', extractErrorMessage(err, 'Failed to delete document.'));
+    }
+  };
+
+  const handleClearChat = async () => {
+    if (!activeDocId) return;
+    try {
+      await clearChatHistory(activeDocId);
+      setChatsByDoc((prev) => ({ ...prev, [activeDocId]: [] }));
+      showToast('info', 'Chat history cleared for this document.');
+    } catch (err) {
+      showToast('error', extractErrorMessage(err, 'Failed to clear chat history.'));
     }
   };
 
@@ -146,53 +230,76 @@ export default function Home() {
         content: m.content,
       }));
 
-    const userMsg = {
-      id: `user-${Date.now()}`,
-      role: 'user',
-      content: questionText,
-    };
+    const userMsgId = `user-${Date.now()}`;
+    const streamMsgId = `assistant-${Date.now()}`;
 
     setChatsByDoc((prev) => ({
       ...prev,
-      [targetDocId]: [...(prev[targetDocId] || []), userMsg],
+      [targetDocId]: [
+        ...(prev[targetDocId] || []),
+        { id: userMsgId, role: 'user', content: questionText },
+        {
+          id: streamMsgId,
+          role: 'assistant',
+          content: '',
+          citations: [],
+          isStreaming: true,
+        },
+      ],
     }));
 
     setAskingDocIds((prev) => ({ ...prev, [targetDocId]: true }));
 
     try {
-      const { answer, citations } = await askQuestion({
+      const { answer, citations, quota } = await askQuestionStream({
         documentId: targetDocId,
         question: questionText,
         history,
+        onToken: (delta) => {
+          setChatsByDoc((prev) => {
+            const list = prev[targetDocId] || [];
+            return {
+              ...prev,
+              [targetDocId]: list.map((msg) =>
+                msg.id === streamMsgId ? { ...msg, content: msg.content + delta } : msg
+              ),
+            };
+          });
+        },
       });
 
       setBackendOffline(false);
-      const assistantMsg = {
-        id: `assistant-${Date.now()}`,
-        role: 'assistant',
-        content: answer,
-        citations,
-      };
+      if (quota) {
+        setAuthState((prev) => ({ ...prev, quota }));
+      }
 
-      setChatsByDoc((prev) => ({
-        ...prev,
-        [targetDocId]: [...(prev[targetDocId] || []), assistantMsg],
-      }));
+      setChatsByDoc((prev) => {
+        const list = prev[targetDocId] || [];
+        return {
+          ...prev,
+          [targetDocId]: list.map((msg) =>
+            msg.id === streamMsgId
+              ? { ...msg, content: answer, citations, isStreaming: false }
+              : msg
+          ),
+        };
+      });
     } catch (err) {
       if (isBackendOfflineError(err)) {
         setBackendOffline(true);
       }
-      const errorMsg = {
-        id: `err-${Date.now()}`,
-        role: 'assistant',
-        isError: true,
-        content: extractErrorMessage(err, 'Could not generate an answer. Please try again.'),
-        citations: [],
-      };
-      setChatsByDoc((prev) => ({
-        ...prev,
-        [targetDocId]: [...(prev[targetDocId] || []), errorMsg],
-      }));
+      const errText = extractErrorMessage(err, 'Could not generate an answer. Please try again.');
+      setChatsByDoc((prev) => {
+        const list = prev[targetDocId] || [];
+        return {
+          ...prev,
+          [targetDocId]: list.map((msg) =>
+            msg.id === streamMsgId
+              ? { ...msg, content: errText, isError: true, isStreaming: false, citations: [] }
+              : msg
+          ),
+        };
+      });
     } finally {
       setAskingDocIds((prev) => ({ ...prev, [targetDocId]: false }));
     }
@@ -217,6 +324,7 @@ export default function Home() {
         documentId: targetDocId,
         mode,
         count,
+        forceRegenerate,
       });
 
       setBackendOffline(false);
@@ -236,9 +344,35 @@ export default function Home() {
     }
   };
 
+  const handleAuthSuccess = async (result) => {
+    setChatsByDoc({});
+    setLoadedHistoryIds({});
+    setStudyCacheByDoc({});
+    await refreshWorkspace();
+    const claimedMsg =
+      result.claimedDocsCount > 0
+        ? ` Signed in & saved ${result.claimedDocsCount} PDF(s) to your account!`
+        : ` Welcome, ${result.user?.name || 'back'}!`;
+    showToast('info', claimedMsg.trim());
+  };
+
+  const handleLogout = async () => {
+    try {
+      await logoutUser();
+      setChatsByDoc({});
+      setLoadedHistoryIds({});
+      setStudyCacheByDoc({});
+      await refreshWorkspace();
+      showToast('info', 'Signed out. Switched back to Guest workspace.');
+    } catch (err) {
+      showToast('error', extractErrorMessage(err, 'Failed to sign out.'));
+    }
+  };
+
   const activeDoc = documents.find((d) => d._id === activeDocId) || null;
   const activeMessages = activeDocId ? chatsByDoc[activeDocId] || [] : [];
   const isAsking = Boolean(activeDocId && askingDocIds[activeDocId]);
+  const isLoadingHistory = Boolean(activeDocId && loadingHistoryDocId === activeDocId);
   const activeStudyCache = activeDocId ? studyCacheByDoc[activeDocId] || {} : {};
 
   return (
@@ -256,13 +390,18 @@ export default function Home() {
         mobileOpen={mobileSidebarOpen}
         onCloseMobile={() => setMobileSidebarOpen(false)}
         backendOffline={backendOffline}
+        authState={authState}
+        onOpenAuth={() => setAuthModalOpen(true)}
+        onLogout={handleLogout}
       />
 
       <ChatWindow
         activeDoc={activeDoc}
         messages={activeMessages}
         isAsking={isAsking}
+        isLoadingHistory={isLoadingHistory}
         onSendMessage={handleSendMessage}
+        onClearChat={handleClearChat}
         onOpenStudyTools={handleOpenStudyTools}
         onOpenSidebar={() => setMobileSidebarOpen(true)}
         backendOffline={backendOffline}
@@ -277,15 +416,31 @@ export default function Home() {
         onGenerate={handleGenerateStudyTool}
       />
 
-      {toastError && (
-        <div className="fixed right-4 bottom-4 z-50 flex max-w-sm items-start gap-2.5 rounded-xl border border-rose-500/40 bg-slate-900 px-4 py-3 text-xs text-rose-200 shadow-2xl">
-          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-400" />
-          <span className="flex-1 leading-relaxed">{toastError}</span>
+      <AuthModal
+        isOpen={authModalOpen}
+        onClose={() => setAuthModalOpen(false)}
+        onAuthSuccess={handleAuthSuccess}
+      />
+
+      {toast && (
+        <div
+          className={`fixed right-4 bottom-4 z-50 flex max-w-sm items-start gap-2.5 rounded-xl border bg-slate-900 px-4 py-3 text-xs shadow-2xl ${
+            toast.type === 'error'
+              ? 'border-rose-500/40 text-rose-200'
+              : 'border-emerald-500/40 text-emerald-200'
+          }`}
+        >
+          {toast.type === 'error' ? (
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-400" />
+          ) : (
+            <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" />
+          )}
+          <span className="flex-1 leading-relaxed">{toast.message}</span>
           <button
             type="button"
-            onClick={() => setToastError(null)}
+            onClick={() => setToast(null)}
             className="rounded p-0.5 text-slate-400 hover:bg-slate-800 hover:text-slate-200"
-            aria-label="Dismiss error"
+            aria-label="Dismiss notification"
           >
             <X className="h-3.5 w-3.5" />
           </button>

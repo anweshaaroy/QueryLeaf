@@ -37,13 +37,11 @@ Every response is grounded strictly in retrieved excerpts with clickable `[Page 
 
 ## ✨ Key Features
 
-- **📄 Page-Aware PDF Ingestion:** Uses `pdf-parse` with a custom `pagerender` hook to track exact `pageNumber` metadata, guards against scanned/image-only PDFs (`422`), and chunks cleanly on sentence boundaries with `120`-char overlap.
-- **🧭 Scoped Vector Retrieval (`$vectorSearch`):** Queries `queryleaf.chunks` via `vector_index` (`cosine`, `768` dims) pre-filtered by `documentId` so multi-PDF workspaces never leak context across documents.
-- **📌 Clickable Inline Citations:** Answers embed `[Page X]` pills directly in Markdown; clicking any pill highlights and expands the matching `CitationCard` with its relevance score and excerpt snippet.
-- **🎓 AI Study Tools Modal:** Generates strict JSON-schema study materials across representative pages of the active PDF:
-  - **Summary:** Document overview, page-referenced key concepts, and takeaways.
-  - **Flashcards:** Interactive 3D flip-card deck with page references.
-  - **Quiz:** Auto-graded multiple-choice questions with explanations and live score tracking.
+- **📄 Page-Aware PDF Ingestion & SHA-256 Deduplication:** Uses `pdf-parse` with a custom `pagerender` hook to track exact `pageNumber` metadata, guards against scanned/image-only PDFs (`422`), chunks cleanly with `120`-char overlap, and prevents duplicate uploads via SHA-256 file hashing.
+- **🔐 Hybrid Guest-First Auth & Session Isolation:** Instant zero-friction guest workspaces via HMAC-signed `httpOnly` session cookies (`7`-day MongoDB TTL auto-cleanup), plus optional Email/Password JWT sign-in that automatically transfers guest PDFs and chats into permanent storage.
+- **⚡ Live SSE Streaming & Persistent History:** Streams grounded Gemini answers token-by-token over Server-Sent Events (`/api/chat/ask-stream`) with clickable `[Page X]` citations, and persists full conversations in MongoDB (`conversations`).
+- **📊 Per-Owner Usage Quotas:** Enforces configurable document limits (`15` PDFs/owner) and daily Q&A quotas (`30` questions/day) with live sidebar progress tracking.
+- **🎓 Cached AI Study Tools Modal:** Generates and caches strict JSON-schema **Summaries**, **3D Flip Flashcards**, and **Scored Quizzes** in MongoDB (`studyartifacts`) across representative pages.
 - **🛡️ Production Hardening:** `express-rate-limit` on upload/chat endpoints, `CLIENT_URL` CORS allowlist, security headers (`nosniff`, `DENY`), MIME + `%PDF-` magic-byte checks, and atomic upload rollback on failure.
 - **🎨 Emerald / Slate Dark UI:** Responsive React + Tailwind CSS v4 interface with isolated per-document chat histories and study caches.
 
@@ -166,6 +164,11 @@ MONGODB_DB_NAME=queryleaf
 GEMINI_API_KEY=your_gemini_api_key
 GEMINI_EMBEDDING_MODEL=gemini-embedding-001
 GEMINI_CHAT_MODEL=gemini-3.5-flash-lite
+
+JWT_SECRET=your_long_random_secret
+MAX_DOCS_PER_OWNER=15
+DAILY_CHAT_LIMIT=30
+GUEST_TTL_DAYS=7
 ```
 
 Start the backend API server:
@@ -190,11 +193,18 @@ Visit **`http://localhost:5173`** in your browser.
 | Method | Endpoint | Purpose |
 | :--- | :--- | :--- |
 | `GET` | `/api/health` | Server & MongoDB Atlas connection health check |
-| `POST` | `/api/documents/upload` | Upload PDF (`pdf` field, max `15 MB`), extract pages, chunk, & embed |
-| `GET` | `/api/documents` | List indexed PDFs sorted newest first |
-| `DELETE` | `/api/documents/:id` | Cascade delete a PDF document and all its vector chunks |
-| `POST` | `/api/chat/ask` | Semantic `$vectorSearch` + grounded answer with `[Page X]` citations |
-| `POST` | `/api/chat/study-tools` | Generate structured JSON for `summary`, `flashcards`, or `quiz` |
+| `GET` | `/api/auth/me` | Current guest/user identity and live quota summary |
+| `POST` | `/api/auth/register` | Create account & claim current guest PDFs/chats |
+| `POST` | `/api/auth/login` | Sign in & claim current guest PDFs/chats |
+| `POST` | `/api/auth/logout` | Sign out and return to guest workspace |
+| `POST` | `/api/documents/upload` | Upload PDF (`pdf`, max `15 MB`), deduplicate, chunk, & embed |
+| `GET` | `/api/documents` | List owner-scoped PDFs + quota summary |
+| `DELETE` | `/api/documents/:id` | Cascade delete PDF, chunks, chat history, & study cache |
+| `GET` | `/api/chat/history/:documentId` | Load persisted conversation messages for a PDF |
+| `DELETE` | `/api/chat/history/:documentId` | Clear saved conversation messages for a PDF |
+| `POST` | `/api/chat/ask` | Grounded RAG Q&A (JSON) with `[Page X]` citations |
+| `POST` | `/api/chat/ask-stream` | Live token-streaming RAG Q&A over SSE (`text/event-stream`) |
+| `POST` | `/api/chat/study-tools` | Generate or return cached `summary`, `flashcards`, or `quiz` JSON |
 
 ---
 

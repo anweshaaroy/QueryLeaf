@@ -1,14 +1,13 @@
 import axios from 'axios';
 
+const API_BASE = import.meta.env.VITE_API_URL || '/api';
+
 const apiClient = axios.create({
-  baseURL: import.meta.env.VITE_API_URL || '/api',
+  baseURL: API_BASE,
   timeout: 120000,
+  withCredentials: true,
 });
 
-/**
- * Normalizes Axios / Express / proxy errors into user-friendly messages.
- * Distinguishes backend-offline scenarios from structured API errors.
- */
 export function extractErrorMessage(error, fallback = 'Something went wrong. Please try again.') {
   if (error?.response) {
     const data = error.response.data;
@@ -48,10 +47,33 @@ export async function checkHealth() {
   return data;
 }
 
+export async function getAuthMe() {
+  const { data } = await apiClient.get('/auth/me');
+  return data;
+}
+
+export async function registerUser({ name, email, password }) {
+  const { data } = await apiClient.post('/auth/register', { name, email, password });
+  return data;
+}
+
+export async function loginUser({ email, password }) {
+  const { data } = await apiClient.post('/auth/login', { email, password });
+  return data;
+}
+
+export async function logoutUser() {
+  const { data } = await apiClient.post('/auth/logout');
+  return data;
+}
+
 export async function getDocuments(status) {
   const params = status ? { status } : undefined;
   const { data } = await apiClient.get('/documents', { params });
-  return data.documents || [];
+  return {
+    documents: data.documents || [],
+    quota: data.quota || null,
+  };
 }
 
 export async function uploadDocument(file, onProgress) {
@@ -67,11 +89,26 @@ export async function uploadDocument(file, onProgress) {
     },
   });
 
-  return data.document;
+  return {
+    document: data.document,
+    duplicate: Boolean(data.duplicate),
+    message: data.message || null,
+    quota: data.quota || null,
+  };
 }
 
 export async function deleteDocument(documentId) {
   const { data } = await apiClient.delete(`/documents/${documentId}`);
+  return data;
+}
+
+export async function getChatHistory(documentId) {
+  const { data } = await apiClient.get(`/chat/history/${documentId}`);
+  return data.messages || [];
+}
+
+export async function clearChatHistory(documentId) {
+  const { data } = await apiClient.delete(`/chat/history/${documentId}`);
   return data;
 }
 
@@ -84,11 +121,86 @@ export async function askQuestion({ documentId, question, history = [] }) {
   return {
     answer: data.answer,
     citations: data.citations || [],
+    quota: data.quota || null,
   };
 }
 
-export async function generateStudyTool({ documentId, mode, count }) {
-  const payload = { documentId, mode };
+/**
+ * Streams a RAG answer over Server-Sent Events (SSE) using fetch + ReadableStream.
+ */
+export async function askQuestionStream({ documentId, question, history = [], onToken }) {
+  const response = await fetch(`${API_BASE}/chat/ask-stream`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    credentials: 'include',
+    body: JSON.stringify({ documentId, question, history }),
+  });
+
+  if (!response.ok) {
+    let errMsg = `Request failed with status ${response.status}.`;
+    try {
+      const errJson = await response.json();
+      if (errJson?.error?.message) errMsg = errJson.error.message;
+    } catch {
+      // Ignore JSON parse fallback
+    }
+    const err = new Error(errMsg);
+    err.status = response.status;
+    throw err;
+  }
+
+  if (!response.body) {
+    return askQuestion({ documentId, question, history });
+  }
+
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder('utf-8');
+  let buffer = '';
+  let finalPayload = null;
+
+  while (true) {
+    const { value, done } = await reader.read();
+    if (done) break;
+
+    buffer += decoder.decode(value, { stream: true });
+    const events = buffer.split('\n\n');
+    buffer = events.pop() || '';
+
+    for (const rawEvent of events) {
+      const line = rawEvent
+        .split('\n')
+        .find((l) => l.startsWith('data: '));
+      if (!line) continue;
+
+      const payload = JSON.parse(line.slice(6));
+      if (payload.type === 'token' && onToken) {
+        onToken(payload.text || '');
+      } else if (payload.type === 'done') {
+        finalPayload = {
+          answer: payload.answer,
+          citations: payload.citations || [],
+          quota: payload.quota || null,
+        };
+      } else if (payload.type === 'error') {
+        throw new Error(payload.message || 'Streaming error occurred.');
+      }
+    }
+  }
+
+  if (!finalPayload) {
+    throw new Error('Stream ended unexpectedly without a final response.');
+  }
+
+  return finalPayload;
+}
+
+export async function generateStudyTool({
+  documentId,
+  mode,
+  count,
+  forceRegenerate = false,
+}) {
+  const payload = { documentId, mode, forceRegenerate };
   if (typeof count === 'number') {
     payload.count = count;
   }

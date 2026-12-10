@@ -11,6 +11,7 @@ import {
   Loader2,
   FileText,
   AlertTriangle,
+  Eraser,
 } from 'lucide-react';
 import CitationCard from './CitationCard.jsx';
 
@@ -20,10 +21,6 @@ const STARTER_PROMPTS = [
   'What conclusions or recommendations are highlighted?',
 ];
 
-/**
- * Turns inline [Page 4] tokens into internal anchor links (#page-4) so
- * ReactMarkdown renders them as interactive citation pills.
- */
 function linkifyPageCitations(markdownText = '') {
   return markdownText.replace(/\[Page\s+(\d+)\]/gi, (_, page) => `[Page ${page}](#page-${page})`);
 }
@@ -32,13 +29,15 @@ export default function ChatWindow({
   activeDoc,
   messages,
   isAsking,
+  isLoadingHistory,
   onSendMessage,
+  onClearChat,
   onOpenStudyTools,
   onOpenSidebar,
   backendOffline,
 }) {
   const [input, setInput] = useState('');
-  const [highlightedCitation, setHighlightedCitation] = useState(null); // { messageIdx, pageNumber }
+  const [highlightedCitation, setHighlightedCitation] = useState(null);
   const messagesEndRef = useRef(null);
   const textareaRef = useRef(null);
 
@@ -69,6 +68,8 @@ export default function ChatWindow({
     e.target.style.height = 'auto';
     e.target.style.height = `${Math.min(e.target.scrollHeight, 160)}px`;
   };
+
+  const isCurrentlyStreaming = messages.some((m) => m.isStreaming);
 
   return (
     <main className="flex min-w-0 flex-1 flex-col bg-slate-950">
@@ -106,9 +107,20 @@ export default function ChatWindow({
           )}
         </div>
 
-        {/* Header Study Tool Actions */}
         {activeDoc && (
           <div className="hidden items-center gap-2 sm:flex">
+            {messages.length > 0 && (
+              <button
+                type="button"
+                disabled={isAsking}
+                onClick={onClearChat}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-800 bg-slate-900/80 px-2.5 py-1.5 text-xs font-medium text-slate-400 transition hover:border-rose-500/40 hover:text-rose-300 disabled:opacity-40"
+                title="Clear saved chat history for this PDF"
+              >
+                <Eraser className="h-3.5 w-3.5" />
+                Clear
+              </button>
+            )}
             <button
               type="button"
               onClick={() => onOpenStudyTools('summary')}
@@ -137,12 +149,11 @@ export default function ChatWindow({
         )}
       </header>
 
-      {/* Backend Offline Informational Banner */}
       {backendOffline && (
         <div className="flex items-center gap-2 border-b border-amber-500/20 bg-amber-500/10 px-4 py-2 text-xs text-amber-200">
           <AlertTriangle className="h-4 w-4 shrink-0 text-amber-400" />
           <span>
-            Backend server (<code className="font-mono">localhost:5000</code>) is offline. UI preview is ready — start the Express server (Phase 2) to upload PDFs and run Vector Search.
+            Backend server (<code className="font-mono">localhost:5000</code>) is offline. Start the Express server to upload PDFs and run Vector Search.
           </span>
         </div>
       )}
@@ -157,28 +168,33 @@ export default function ChatWindow({
               </div>
               <h3 className="mt-4 text-xl font-bold text-slate-100">Welcome to QueryLeaf</h3>
               <p className="mx-auto mt-2 max-w-md text-sm leading-relaxed text-slate-400">
-                Your page-aware PDF research & study companion. Upload a PDF from the sidebar to unlock grounded semantic Q&A and instant study tools.
+                Your private page-aware PDF research & study portal. Upload a PDF to start immediately — or sign in anytime to keep your library across devices.
               </p>
               <div className="mt-6 grid gap-3 text-left sm:grid-cols-3">
                 <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-3.5">
-                  <p className="text-xs font-semibold text-emerald-400">1. Upload PDF</p>
+                  <p className="text-xs font-semibold text-emerald-400">1. Private Upload</p>
                   <p className="mt-1 text-xs text-slate-400">
-                    Extracts text page-by-page & indexes 768-d vectors in Atlas.
+                    Isolated per session/account with duplicate check & 768-d vectors.
                   </p>
                 </div>
                 <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-3.5">
-                  <p className="text-xs font-semibold text-emerald-400">2. Cited Answers</p>
+                  <p className="text-xs font-semibold text-emerald-400">2. Streaming Citations</p>
                   <p className="mt-1 text-xs text-slate-400">
-                    Every answer includes clickable [Page X] sources & snippets.
+                    Live token answers with clickable [Page X] sources saved to history.
                   </p>
                 </div>
                 <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-3.5">
                   <p className="text-xs font-semibold text-emerald-400">3. Study Tools</p>
                   <p className="mt-1 text-xs text-slate-400">
-                    Generate structured summaries, flashcards & interactive quizzes.
+                    Cached summaries, flip flashcards & scored interactive quizzes.
                   </p>
                 </div>
               </div>
+            </div>
+          ) : isLoadingHistory ? (
+            <div className="flex items-center justify-center gap-2.5 py-16 text-xs text-slate-400">
+              <Loader2 className="h-4 w-4 animate-spin text-emerald-400" />
+              <span>Loading saved conversation history...</span>
             </div>
           ) : messages.length === 0 ? (
             <div className="mt-8 space-y-5 text-center">
@@ -190,7 +206,7 @@ export default function ChatWindow({
                   Ask anything about {activeDoc.fileName}
                 </h3>
                 <p className="mt-1 text-xs text-slate-400">
-                  Answers are strictly grounded in the retrieved PDF chunks with exact page numbers.
+                  Answers stream live and remain saved to your library across refreshes.
                 </p>
               </div>
               <div className="grid gap-2.5 sm:grid-cols-3">
@@ -213,7 +229,7 @@ export default function ChatWindow({
 
               if (isUser) {
                 return (
-                  <div key={msg.id || idx} className="flex justify-end">
+                  <div key={msg._id || msg.id || idx} className="flex justify-end">
                     <div className="max-w-[85%] rounded-2xl rounded-tr-sm border border-emerald-500/30 bg-emerald-500/15 px-4 py-3 text-sm leading-relaxed text-slate-100">
                       {msg.content}
                     </div>
@@ -222,7 +238,7 @@ export default function ChatWindow({
               }
 
               return (
-                <div key={msg.id || idx} className="space-y-3">
+                <div key={msg._id || msg.id || idx} className="space-y-3">
                   <div
                     className={`rounded-2xl rounded-tl-sm border px-5 py-4 ${
                       msg.isError
@@ -233,6 +249,11 @@ export default function ChatWindow({
                     <div className="mb-2 flex items-center gap-2 text-xs font-semibold text-emerald-400">
                       <Leaf className="h-3.5 w-3.5" />
                       QueryLeaf Assistant
+                      {msg.isStreaming && (
+                        <span className="ml-1 inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-medium text-emerald-300">
+                          Streaming...
+                        </span>
+                      )}
                     </div>
 
                     <div className="prose prose-invert prose-sm max-w-none space-y-2.5 text-sm leading-relaxed text-slate-200 [&_code]:rounded [&_code]:bg-slate-800 [&_code]:px-1.5 [&_code]:py-0.5 [&_code]:font-mono [&_code]:text-xs [&_li]:ml-4 [&_ol]:list-decimal [&_strong]:text-slate-100 [&_ul]:list-disc">
@@ -272,7 +293,6 @@ export default function ChatWindow({
                     </div>
                   </div>
 
-                  {/* Retrieved Citation Cards */}
                   {Array.isArray(msg.citations) && msg.citations.length > 0 && (
                     <div className="pl-2">
                       <p className="mb-2 text-[11px] font-semibold tracking-wider text-slate-500 uppercase">
@@ -297,11 +317,10 @@ export default function ChatWindow({
             })
           )}
 
-          {/* Assistant Typing / Retrieving Indicator */}
-          {isAsking && (
+          {isAsking && !isCurrentlyStreaming && (
             <div className="flex items-center gap-3 rounded-2xl border border-slate-800 bg-slate-900/70 px-4 py-3 text-xs text-slate-300">
               <Loader2 className="h-4 w-4 animate-spin text-emerald-400" />
-              <span>Searching vector chunks & synthesizing cited answer...</span>
+              <span>Searching vector chunks...</span>
             </div>
           )}
 
