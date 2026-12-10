@@ -292,11 +292,9 @@ export default function AuthModal({
 
             <form onSubmit={handleSubmit} className="space-y-4 p-6">
               {mode !== 'reset' && (
-                <div className="flex items-start gap-2.5 rounded-xl border border-emerald-500/20 bg-emerald-500/10 p-3.5 text-xs leading-relaxed text-emerald-200">
-                  <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" />
-                  <span>
-                    Any PDFs and chats currently in your Guest workspace will automatically transfer to your account.
-                  </span>
+                <div className="flex items-center gap-2.5 rounded-xl border border-emerald-500/20 bg-emerald-500/10 px-3.5 py-2.5 text-xs text-emerald-200">
+                  <ShieldCheck className="h-4 w-4 shrink-0 text-emerald-400" />
+                  <span>Guest PDFs &amp; chats auto-sync to your account.</span>
                 </div>
               )}
 
