@@ -12,7 +12,12 @@ import {
   XCircle,
   AlertCircle,
   RotateCcw,
+  Download,
 } from 'lucide-react';
+import {
+  exportSummaryAsMarkdown,
+  exportFlashcardsAsAnkiCsv,
+} from '../utils/exportUtils.js';
 
 const TABS = [
   { id: 'summary', label: 'Summary', icon: BookOpen },
@@ -212,9 +217,19 @@ export default function StudyToolsModal({
               {activeTab === 'summary' && (
                 <div className="space-y-5">
                   <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-4">
-                    <h4 className="text-base font-bold text-emerald-300">
-                      {currentData.title || activeDoc.fileName}
-                    </h4>
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                      <h4 className="text-base font-bold text-emerald-300">
+                        {currentData.title || activeDoc.fileName}
+                      </h4>
+                      <button
+                        type="button"
+                        onClick={() => exportSummaryAsMarkdown(activeDoc.fileName, currentData)}
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1 text-[11px] font-medium text-slate-200 hover:border-emerald-500/40 hover:text-emerald-300"
+                      >
+                        <Download className="h-3.5 w-3.5" />
+                        Export .md
+                      </button>
+                    </div>
                     <p className="mt-2 text-sm leading-relaxed text-slate-300">
                       {currentData.overview}
                     </p>
@@ -279,11 +294,22 @@ export default function StudyToolsModal({
                             Card <strong className="text-slate-200">{cardIndex + 1}</strong> of{' '}
                             {cards.length}
                           </span>
-                          {activeCard.pageNumber && (
-                            <span className="rounded bg-emerald-500/15 px-2 py-0.5 font-mono text-[11px] text-emerald-300">
-                              Page {activeCard.pageNumber}
-                            </span>
-                          )}
+                          <div className="flex items-center gap-2">
+                            {activeCard.pageNumber && (
+                              <span className="rounded bg-emerald-500/15 px-2 py-0.5 font-mono text-[11px] text-emerald-300">
+                                Page {activeCard.pageNumber}
+                              </span>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => exportFlashcardsAsAnkiCsv(activeDoc.fileName, cards)}
+                              className="inline-flex items-center gap-1 rounded-md border border-slate-700 bg-slate-900 px-2 py-0.5 text-[11px] font-medium text-slate-300 hover:border-emerald-500/40 hover:text-emerald-300"
+                              title="Download Anki-compatible CSV"
+                            >
+                              <Download className="h-3 w-3" />
+                              Anki .csv
+                            </button>
+                          </div>
                         </div>
                         <div className="h-1 w-full overflow-hidden rounded-full bg-slate-800">
                           <div

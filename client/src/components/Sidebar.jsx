@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
   Leaf,
   FileText,
@@ -14,6 +14,10 @@ import {
   LogOut,
   UserCheck,
   Search,
+  Tag,
+  CheckSquare,
+  Square,
+  Sparkles,
 } from 'lucide-react';
 import PdfUploader from './PdfUploader.jsx';
 
@@ -27,8 +31,13 @@ function formatBytes(bytes = 0) {
 export default function Sidebar({
   documents,
   activeDocId,
+  selectedDocIds = [],
+  multiSelectMode = false,
+  onToggleMultiMode,
+  onToggleSelectDoc,
   onSelectDoc,
   onDeleteDoc,
+  onUpdateTag,
   isLoadingDocs,
   uploadState,
   onUpload,
@@ -44,12 +53,28 @@ export default function Sidebar({
   const [confirmDeleteId, setConfirmDeleteId] = useState(null);
   const [deletingId, setDeletingId] = useState(null);
   const [searchQuery, setSearchQuery] = useState('');
+  const [activeTagFilter, setActiveTagFilter] = useState('All');
+  const [editingTagId, setEditingTagId] = useState(null);
+  const [tagDraft, setTagDraft] = useState('');
 
-  const filteredDocuments = searchQuery.trim()
-    ? documents.filter((d) =>
-        d.fileName?.toLowerCase().includes(searchQuery.trim().toLowerCase())
-      )
-    : documents;
+  const availableTags = useMemo(() => {
+    const tags = new Set(['All']);
+    for (const d of documents) {
+      tags.add(d.folderTag || 'General');
+    }
+    return [...tags];
+  }, [documents]);
+
+  const filteredDocuments = useMemo(() => {
+    return documents.filter((d) => {
+      const docTag = d.folderTag || 'General';
+      if (activeTagFilter !== 'All' && docTag !== activeTagFilter) return false;
+      if (searchQuery.trim()) {
+        return d.fileName?.toLowerCase().includes(searchQuery.trim().toLowerCase());
+      }
+      return true;
+    });
+  }, [documents, activeTagFilter, searchQuery]);
 
   const handleConfirmDelete = async (e, id) => {
     e.stopPropagation();
@@ -60,6 +85,14 @@ export default function Sidebar({
       setDeletingId(null);
       setConfirmDeleteId(null);
     }
+  };
+
+  const handleSaveTag = async (e, docId) => {
+    e.stopPropagation();
+    e.preventDefault();
+    const cleaned = tagDraft.trim() || 'General';
+    await onUpdateTag(docId, cleaned);
+    setEditingTagId(null);
   };
 
   const activeDoc = documents.find((d) => d._id === activeDocId) || null;
@@ -116,26 +149,42 @@ export default function Sidebar({
           />
         </div>
 
-        {/* Document Library + Quota */}
+        {/* Document Library + Quota + Tags */}
         <div className="flex min-h-0 flex-1 flex-col">
           <div className="flex items-center justify-between px-4 pt-3.5 pb-1.5">
             <span className="text-[11px] font-semibold tracking-wider text-slate-400 uppercase">
               PDF Library ({documents.length}
               {quota ? `/${quota.docsLimit}` : ''})
             </span>
-            {backendOffline && (
-              <span
-                title="Backend API offline"
-                className="inline-flex items-center gap-1 rounded-full bg-amber-500/10 px-2 py-0.5 text-[10px] font-medium text-amber-300 ring-1 ring-amber-500/20"
-              >
-                <WifiOff className="h-2.5 w-2.5" />
-                API Offline
-              </span>
-            )}
+            <div className="flex items-center gap-1.5">
+              {documents.length > 1 && (
+                <button
+                  type="button"
+                  onClick={onToggleMultiMode}
+                  className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[10px] font-semibold transition ${
+                    multiSelectMode
+                      ? 'bg-emerald-500/20 text-emerald-300 ring-1 ring-emerald-500/40'
+                      : 'bg-slate-800 text-slate-400 hover:text-slate-200'
+                  }`}
+                  title="Select 2-5 PDFs to compare and query together"
+                >
+                  <CheckSquare className="h-3 w-3" />
+                  Compare
+                </button>
+              )}
+              {backendOffline && (
+                <span
+                  title="Backend API offline"
+                  className="inline-flex items-center gap-1 rounded-full bg-amber-500/10 px-2 py-0.5 text-[10px] font-medium text-amber-300 ring-1 ring-amber-500/20"
+                >
+                  <WifiOff className="h-2.5 w-2.5" />
+                </span>
+              )}
+            </div>
           </div>
 
           {quota && (
-            <div className="mx-4 mb-2.5 space-y-1.5 rounded-lg border border-slate-800/80 bg-slate-950/50 px-3 py-2">
+            <div className="mx-4 mb-2 space-y-1.5 rounded-lg border border-slate-800/80 bg-slate-950/50 px-3 py-2">
               <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-800">
                 <div
                   className="h-full rounded-full bg-emerald-500 transition-all duration-300"
@@ -150,6 +199,26 @@ export default function Sidebar({
                   {authState?.isAuthenticated ? 'Saved Account' : 'Guest · 7d TTL'}
                 </span>
               </div>
+            </div>
+          )}
+
+          {/* Course / Folder Tag Filter Pills */}
+          {availableTags.length > 1 && (
+            <div className="flex gap-1.5 overflow-x-auto px-3 pb-2">
+              {availableTags.map((tag) => (
+                <button
+                  key={tag}
+                  type="button"
+                  onClick={() => setActiveTagFilter(tag)}
+                  className={`shrink-0 rounded-full px-2.5 py-0.5 text-[10px] font-semibold transition ${
+                    activeTagFilter === tag
+                      ? 'bg-emerald-500/20 text-emerald-300 ring-1 ring-emerald-500/40'
+                      : 'bg-slate-800/70 text-slate-400 hover:text-slate-200'
+                  }`}
+                >
+                  {tag}
+                </button>
+              ))}
             </div>
           )}
 
@@ -193,18 +262,20 @@ export default function Sidebar({
                 <FileText className="mx-auto h-7 w-7 text-slate-600" />
                 <p className="mt-2 text-xs font-medium text-slate-300">No PDFs in your workspace</p>
                 <p className="mt-1 text-[11px] leading-relaxed text-slate-500">
-                  Your uploads are private to this session. Sign in anytime to sync across devices.
+                  Supports standard & scanned PDFs (OCR). Sign in anytime to sync across devices.
                 </p>
               </div>
             ) : filteredDocuments.length === 0 ? (
               <p className="py-6 text-center text-xs text-slate-500">
-                No PDFs match &ldquo;{searchQuery}&rdquo;
+                No PDFs match current filter.
               </p>
             ) : (
               filteredDocuments.map((doc) => {
-                const isActive = doc._id === activeDocId;
+                const isSelectedMulti = selectedDocIds.includes(doc._id);
+                const isActive = multiSelectMode ? isSelectedMulti : doc._id === activeDocId;
                 const isConfirming = confirmDeleteId === doc._id;
                 const isDeleting = deletingId === doc._id;
+                const docTag = doc.folderTag || 'General';
 
                 return (
                   <div
@@ -212,14 +283,22 @@ export default function Sidebar({
                     role="button"
                     tabIndex={0}
                     onClick={() => {
-                      onSelectDoc(doc._id);
-                      onCloseMobile?.();
+                      if (multiSelectMode) {
+                        onToggleSelectDoc(doc._id);
+                      } else {
+                        onSelectDoc(doc._id);
+                        onCloseMobile?.();
+                      }
                     }}
                     onKeyDown={(e) => {
                       if (e.key === 'Enter' || e.key === ' ') {
                         e.preventDefault();
-                        onSelectDoc(doc._id);
-                        onCloseMobile?.();
+                        if (multiSelectMode) {
+                          onToggleSelectDoc(doc._id);
+                        } else {
+                          onSelectDoc(doc._id);
+                          onCloseMobile?.();
+                        }
                       }
                     }}
                     className={`group relative flex cursor-pointer items-start gap-2.5 rounded-xl border p-3 transition-all ${
@@ -235,7 +314,15 @@ export default function Sidebar({
                           : 'bg-slate-800 text-slate-400 group-hover:text-slate-300'
                       }`}
                     >
-                      <FileText className="h-4 w-4" />
+                      {multiSelectMode ? (
+                        isSelectedMulti ? (
+                          <CheckSquare className="h-4 w-4 text-emerald-400" />
+                        ) : (
+                          <Square className="h-4 w-4" />
+                        )
+                      ) : (
+                        <FileText className="h-4 w-4" />
+                      )}
                     </div>
 
                     <div className="min-w-0 flex-1">
@@ -253,6 +340,64 @@ export default function Sidebar({
                         <span>{doc.chunkCount || 0} chunks</span>
                         <span>·</span>
                         <span>{formatBytes(doc.fileSize)}</span>
+                      </div>
+
+                      {/* Course / Folder Tag + OCR Badge */}
+                      <div
+                        className="mt-1.5 flex flex-wrap items-center gap-1.5"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        {editingTagId === doc._id ? (
+                          <form
+                            onSubmit={(e) => handleSaveTag(e, doc._id)}
+                            className="flex items-center gap-1"
+                          >
+                            <input
+                              type="text"
+                              autoFocus
+                              maxLength={32}
+                              value={tagDraft}
+                              onChange={(e) => setTagDraft(e.target.value)}
+                              className="w-24 rounded border border-emerald-500/50 bg-slate-950 px-1.5 py-0.5 text-[10px] text-slate-100 focus:outline-none"
+                              placeholder="e.g. CS527"
+                            />
+                            <button
+                              type="submit"
+                              className="rounded bg-emerald-500/20 p-0.5 text-emerald-300 hover:bg-emerald-500/30"
+                              aria-label="Save tag"
+                            >
+                              <Check className="h-3 w-3" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setEditingTagId(null)}
+                              className="rounded bg-slate-800 p-0.5 text-slate-400"
+                              aria-label="Cancel tag edit"
+                            >
+                              <X className="h-3 w-3" />
+                            </button>
+                          </form>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingTagId(doc._id);
+                              setTagDraft(docTag);
+                            }}
+                            className="inline-flex items-center gap-1 rounded bg-slate-800/80 px-1.5 py-0.5 text-[10px] font-medium text-slate-300 hover:bg-slate-700 hover:text-emerald-300"
+                            title="Click to change course/folder tag"
+                          >
+                            <Tag className="h-2.5 w-2.5 text-emerald-400" />
+                            {docTag}
+                          </button>
+                        )}
+
+                        {doc.ocrApplied && (
+                          <span className="inline-flex items-center gap-0.5 rounded bg-emerald-500/15 px-1.5 py-0.5 font-mono text-[9px] text-emerald-300">
+                            <Sparkles className="h-2.5 w-2.5" />
+                            OCR
+                          </span>
+                        )}
                       </div>
                     </div>
 
@@ -316,7 +461,7 @@ export default function Sidebar({
           <div className="grid grid-cols-3 gap-2">
             <button
               type="button"
-              disabled={!activeDoc}
+              disabled={!activeDoc || multiSelectMode}
               onClick={() => {
                 onOpenStudyTools('summary');
                 onCloseMobile?.();
@@ -328,7 +473,7 @@ export default function Sidebar({
             </button>
             <button
               type="button"
-              disabled={!activeDoc}
+              disabled={!activeDoc || multiSelectMode}
               onClick={() => {
                 onOpenStudyTools('flashcards');
                 onCloseMobile?.();
@@ -340,7 +485,7 @@ export default function Sidebar({
             </button>
             <button
               type="button"
-              disabled={!activeDoc}
+              disabled={!activeDoc || multiSelectMode}
               onClick={() => {
                 onOpenStudyTools('quiz');
                 onCloseMobile?.();

@@ -62,6 +62,20 @@ export async function loginUser({ email, password }) {
   return data;
 }
 
+export async function resetPassword({ email, recoveryCode, newPassword }) {
+  const { data } = await apiClient.post('/auth/reset-password', {
+    email,
+    recoveryCode,
+    newPassword,
+  });
+  return data;
+}
+
+export async function googleLogin(idToken) {
+  const { data } = await apiClient.post('/auth/google', { idToken });
+  return data;
+}
+
 export async function logoutUser() {
   const { data } = await apiClient.post('/auth/logout');
   return data;
@@ -76,9 +90,12 @@ export async function getDocuments(status) {
   };
 }
 
-export async function uploadDocument(file, onProgress) {
+export async function uploadDocument(file, onProgress, folderTag) {
   const formData = new FormData();
   formData.append('pdf', file);
+  if (folderTag) {
+    formData.append('folderTag', folderTag);
+  }
 
   const { data } = await apiClient.post('/documents/upload', formData, {
     headers: { 'Content-Type': 'multipart/form-data' },
@@ -97,6 +114,16 @@ export async function uploadDocument(file, onProgress) {
   };
 }
 
+export async function updateDocumentTag(documentId, folderTag) {
+  const { data } = await apiClient.patch(`/documents/${documentId}/tag`, { folderTag });
+  return data.document;
+}
+
+export async function getDocumentPage(documentId, pageNumber) {
+  const { data } = await apiClient.get(`/documents/${documentId}/page/${pageNumber}`);
+  return data;
+}
+
 export async function deleteDocument(documentId) {
   const { data } = await apiClient.delete(`/documents/${documentId}`);
   return data;
@@ -112,9 +139,10 @@ export async function clearChatHistory(documentId) {
   return data;
 }
 
-export async function askQuestion({ documentId, question, history = [] }) {
+export async function askQuestion({ documentId, documentIds, question, history = [] }) {
   const { data } = await apiClient.post('/chat/ask', {
     documentId,
+    documentIds,
     question,
     history,
   });
@@ -125,15 +153,18 @@ export async function askQuestion({ documentId, question, history = [] }) {
   };
 }
 
-/**
- * Streams a RAG answer over Server-Sent Events (SSE) using fetch + ReadableStream.
- */
-export async function askQuestionStream({ documentId, question, history = [], onToken }) {
+export async function askQuestionStream({
+  documentId,
+  documentIds,
+  question,
+  history = [],
+  onToken,
+}) {
   const response = await fetch(`${API_BASE}/chat/ask-stream`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     credentials: 'include',
-    body: JSON.stringify({ documentId, question, history }),
+    body: JSON.stringify({ documentId, documentIds, question, history }),
   });
 
   if (!response.ok) {
@@ -150,7 +181,7 @@ export async function askQuestionStream({ documentId, question, history = [], on
   }
 
   if (!response.body) {
-    return askQuestion({ documentId, question, history });
+    return askQuestion({ documentId, documentIds, question, history });
   }
 
   const reader = response.body.getReader();

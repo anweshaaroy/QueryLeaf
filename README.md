@@ -194,16 +194,20 @@ Visit **`http://localhost:5173`** in your browser.
 | :--- | :--- | :--- |
 | `GET` | `/api/health` | Server & MongoDB Atlas connection health check |
 | `GET` | `/api/auth/me` | Current guest/user identity and live quota summary |
-| `POST` | `/api/auth/register` | Create account & claim current guest PDFs/chats |
+| `POST` | `/api/auth/register` | Create account, issue 1-time Recovery Key & claim guest PDFs |
 | `POST` | `/api/auth/login` | Sign in & claim current guest PDFs/chats |
+| `POST` | `/api/auth/google` | Verify Google ID Token (when `GOOGLE_CLIENT_ID` is set) & claim guest PDFs |
+| `POST` | `/api/auth/reset-password` | Self-service password reset using email + Recovery Key |
 | `POST` | `/api/auth/logout` | Sign out and return to guest workspace |
-| `POST` | `/api/documents/upload` | Upload PDF (`pdf`, max `15 MB`), deduplicate, chunk, & embed |
+| `POST` | `/api/documents/upload` | Upload PDF (w/ AI OCR for scans), deduplicate, auto-tag, & embed |
 | `GET` | `/api/documents` | List owner-scoped PDFs + quota summary |
+| `PATCH` | `/api/documents/:id/tag` | Update course/folder tag for an owned PDF |
+| `GET` | `/api/documents/:id/page/:pageNumber` | Reconstruct page text for the Split-Screen Page Reader |
 | `DELETE` | `/api/documents/:id` | Cascade delete PDF, chunks, chat history, & study cache |
 | `GET` | `/api/chat/history/:documentId` | Load persisted conversation messages for a PDF |
 | `DELETE` | `/api/chat/history/:documentId` | Clear saved conversation messages for a PDF |
-| `POST` | `/api/chat/ask` | Grounded RAG Q&A (JSON) with `[Page X]` citations |
-| `POST` | `/api/chat/ask-stream` | Live token-streaming RAG Q&A over SSE (`text/event-stream`) |
+| `POST` | `/api/chat/ask` | Grounded RAG Q&A (single or multi-PDF) with `[Page X]` citations |
+| `POST` | `/api/chat/ask-stream` | Live token-streaming RAG Q&A over SSE (single or multi-PDF) |
 | `POST` | `/api/chat/study-tools` | Generate or return cached `summary`, `flashcards`, or `quiz` JSON |
 
 ---

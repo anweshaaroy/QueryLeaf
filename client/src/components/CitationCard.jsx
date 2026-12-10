@@ -1,7 +1,12 @@
 import { useState, useEffect } from 'react';
-import { FileSearch, ChevronDown, ChevronUp } from 'lucide-react';
+import { FileSearch, ChevronDown, ChevronUp, PanelRightOpen } from 'lucide-react';
 
-export default function CitationCard({ citation, isHighlighted = false }) {
+export default function CitationCard({
+  citation,
+  isHighlighted = false,
+  showFileName = false,
+  onOpenPage,
+}) {
   const [expanded, setExpanded] = useState(isHighlighted);
 
   useEffect(() => {
@@ -21,27 +26,50 @@ export default function CitationCard({ citation, isHighlighted = false }) {
           : 'border-slate-800 bg-slate-950/70 hover:border-slate-700'
       }`}
     >
-      <button
-        type="button"
-        onClick={() => setExpanded((prev) => !prev)}
-        className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left"
-      >
-        <div className="flex items-center gap-2">
-          <span className="inline-flex items-center gap-1 rounded-md bg-emerald-500/15 px-2 py-0.5 font-mono text-[11px] font-medium text-emerald-300 ring-1 ring-emerald-500/25">
+      <div className="flex items-center justify-between gap-2 px-3 py-2">
+        <button
+          type="button"
+          onClick={() => setExpanded((prev) => !prev)}
+          className="flex min-w-0 flex-1 items-center gap-2 text-left"
+        >
+          <span className="inline-flex shrink-0 items-center gap-1 rounded-md bg-emerald-500/15 px-2 py-0.5 font-mono text-[11px] font-medium text-emerald-300 ring-1 ring-emerald-500/25">
             <FileSearch className="h-3 w-3" />
             Page {citation.pageNumber}
           </span>
-          {matchPercent !== null && (
-            <span className="font-mono text-[10px] text-slate-400">
-              {matchPercent}% match
+          {showFileName && citation.fileName && (
+            <span className="truncate text-[10px] font-medium text-slate-300" title={citation.fileName}>
+              {citation.fileName}
             </span>
           )}
-        </div>
+          {matchPercent !== null && (
+            <span className="shrink-0 font-mono text-[10px] text-slate-400">
+              {matchPercent}%
+            </span>
+          )}
+        </button>
 
-        <span className="text-slate-500">
-          {expanded ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
-        </span>
-      </button>
+        <div className="flex shrink-0 items-center gap-1">
+          {onOpenPage && (
+            <button
+              type="button"
+              onClick={() => onOpenPage(citation)}
+              className="rounded p-1 text-slate-400 hover:bg-emerald-500/15 hover:text-emerald-300"
+              title="Open in Split-Screen Reader"
+              aria-label={`View Page ${citation.pageNumber} in reader`}
+            >
+              <PanelRightOpen className="h-3.5 w-3.5" />
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => setExpanded((prev) => !prev)}
+            className="rounded p-0.5 text-slate-500 hover:text-slate-300"
+            aria-label="Toggle snippet"
+          >
+            {expanded ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
+          </button>
+        </div>
+      </div>
 
       <div className="px-3 pb-2.5">
         <p

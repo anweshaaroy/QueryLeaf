@@ -15,13 +15,22 @@ import {
   Copy,
   Check,
   RotateCcw,
+  Download,
+  PanelRightOpen,
 } from 'lucide-react';
 import CitationCard from './CitationCard.jsx';
+import { exportChatAsMarkdown } from '../utils/exportUtils.js';
 
 const STARTER_PROMPTS = [
   'Summarize the main arguments and structure of this document.',
   'List the key concepts and technical definitions explained here.',
   'What conclusions or recommendations are highlighted?',
+];
+
+const MULTI_STARTER_PROMPTS = [
+  'Compare the main topics covered across these selected PDFs.',
+  'List key differences and overlapping concepts between these documents.',
+  'Summarize important points from each selected PDF with citations.',
 ];
 
 function linkifyPageCitations(markdownText = '') {
@@ -30,6 +39,8 @@ function linkifyPageCitations(markdownText = '') {
 
 export default function ChatWindow({
   activeDoc,
+  selectedDocs = [],
+  multiSelectMode = false,
   messages,
   isAsking,
   isLoadingHistory,
@@ -37,6 +48,7 @@ export default function ChatWindow({
   onClearChat,
   onOpenStudyTools,
   onOpenSidebar,
+  onOpenViewer,
   backendOffline,
 }) {
   const [input, setInput] = useState('');
@@ -45,20 +57,31 @@ export default function ChatWindow({
   const messagesEndRef = useRef(null);
   const textareaRef = useRef(null);
 
+  const hasTargetDocs = multiSelectMode ? selectedDocs.length > 0 : Boolean(activeDoc);
+  const headerTitle = multiSelectMode
+    ? `Comparing ${selectedDocs.length} PDF${selectedDocs.length === 1 ? '' : 's'}`
+    : activeDoc?.fileName || 'Select or upload a PDF to begin';
+
   const handleCopyAnswer = async (msgKey, text) => {
     try {
       await navigator.clipboard.writeText(text);
       setCopiedMsgKey(msgKey);
       setTimeout(() => setCopiedMsgKey((curr) => (curr === msgKey ? null : curr)), 1800);
     } catch {
-      // Clipboard unavailable in insecure context
+      // Clipboard unavailable
     }
   };
 
-  const handlePagePillClick = (messageIdx, pageNumber) => {
+  const handlePagePillClick = (messageIdx, pageNumber, msgCitations = []) => {
     setHighlightedCitation({ messageIdx, pageNumber });
     const el = document.getElementById(`cit-${messageIdx}-${pageNumber}`);
     el?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+
+    const matchedCit = msgCitations.find((c) => Number(c.pageNumber) === Number(pageNumber));
+    const targetDocId = matchedCit?.documentId || activeDoc?._id;
+    if (targetDocId && onOpenViewer) {
+      onOpenViewer(targetDocId, pageNumber, matchedCit?.snippet || '');
+    }
   };
 
   useEffect(() => {
@@ -68,7 +91,7 @@ export default function ChatWindow({
   const handleSubmit = (e) => {
     e?.preventDefault();
     const trimmed = input.trim();
-    if (!trimmed || !activeDoc || isAsking) return;
+    if (!trimmed || !hasTargetDocs || isAsking) return;
     onSendMessage(trimmed);
     setInput('');
     if (textareaRef.current) {
@@ -90,6 +113,7 @@ export default function ChatWindow({
   };
 
   const isCurrentlyStreaming = messages.some((m) => m.isStreaming);
+  const promptsToShow = multiSelectMode ? MULTI_STARTER_PROMPTS : STARTER_PROMPTS;
 
   return (
     <main className="flex min-w-0 flex-1 flex-col bg-slate-950">
@@ -105,69 +129,98 @@ export default function ChatWindow({
             <Menu className="h-4 w-4" />
           </button>
 
-          {activeDoc ? (
+          {hasTargetDocs ? (
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-2">
                 <FileText className="h-4 w-4 shrink-0 text-emerald-400" />
                 <h2 className="truncate text-sm font-semibold text-slate-100">
-                  {activeDoc.fileName}
+                  {headerTitle}
                 </h2>
               </div>
               <p className="mt-0.5 truncate font-mono text-[11px] text-slate-400">
-                {activeDoc.pageCount || 0} pages · {activeDoc.chunkCount || 0} indexed chunks
+                {multiSelectMode
+                  ? selectedDocs.map((d) => d.fileName).join(' · ')
+                  : `${activeDoc.pageCount || 0} pages · ${activeDoc.chunkCount || 0} indexed chunks`}
               </p>
             </div>
           ) : (
             <div className="flex min-w-0 items-center gap-2">
               <Sparkles className="h-4 w-4 shrink-0 text-emerald-400" />
               <span className="truncate text-sm font-medium text-slate-300">
-                Select or upload a PDF to begin
+                {multiSelectMode
+                  ? 'Select 1–5 PDFs from the sidebar to compare'
+                  : 'Select or upload a PDF to begin'}
               </span>
             </div>
           )}
         </div>
 
-        {activeDoc && (
+        {hasTargetDocs && (
           <div className="flex shrink-0 items-center gap-1.5">
             {messages.length > 0 && (
-              <button
-                type="button"
-                disabled={isAsking}
-                onClick={onClearChat}
-                className="inline-flex items-center gap-1 rounded-lg border border-slate-800 bg-slate-900/80 px-2.5 py-1.5 text-xs font-medium text-slate-400 transition hover:border-rose-500/40 hover:text-rose-300 disabled:opacity-40"
-                title="Clear saved chat history for this PDF"
-              >
-                <Eraser className="h-3.5 w-3.5" />
-                <span className="hidden lg:inline">Clear</span>
-              </button>
+              <>
+                <button
+                  type="button"
+                  onClick={() => exportChatAsMarkdown(headerTitle, messages)}
+                  className="inline-flex items-center gap-1 rounded-lg border border-slate-800 bg-slate-900/80 px-2.5 py-1.5 text-xs font-medium text-slate-300 transition hover:border-emerald-500/40 hover:text-emerald-300"
+                  title="Export chat transcript (.md)"
+                >
+                  <Download className="h-3.5 w-3.5" />
+                  <span className="hidden xl:inline">Export</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={isAsking}
+                  onClick={onClearChat}
+                  className="inline-flex items-center gap-1 rounded-lg border border-slate-800 bg-slate-900/80 px-2.5 py-1.5 text-xs font-medium text-slate-400 transition hover:border-rose-500/40 hover:text-rose-300 disabled:opacity-40"
+                  title="Clear chat history"
+                >
+                  <Eraser className="h-3.5 w-3.5" />
+                  <span className="hidden xl:inline">Clear</span>
+                </button>
+              </>
             )}
-            <button
-              type="button"
-              onClick={() => onOpenStudyTools('summary')}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700/80 bg-slate-800/70 px-2.5 py-1.5 text-xs font-medium text-slate-200 transition hover:border-emerald-500/40 hover:bg-emerald-500/10 hover:text-emerald-300"
-              title="Open AI Summary"
-            >
-              <BookOpen className="h-3.5 w-3.5 text-emerald-400" />
-              <span className="hidden sm:inline">Summary</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => onOpenStudyTools('flashcards')}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700/80 bg-slate-800/70 px-2.5 py-1.5 text-xs font-medium text-slate-200 transition hover:border-emerald-500/40 hover:bg-emerald-500/10 hover:text-emerald-300"
-              title="Open AI Flashcards"
-            >
-              <Layers className="h-3.5 w-3.5 text-emerald-400" />
-              <span className="hidden sm:inline">Flashcards</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => onOpenStudyTools('quiz')}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700/80 bg-slate-800/70 px-2.5 py-1.5 text-xs font-medium text-slate-200 transition hover:border-emerald-500/40 hover:bg-emerald-500/10 hover:text-emerald-300"
-              title="Open AI Quiz"
-            >
-              <HelpCircle className="h-3.5 w-3.5 text-emerald-400" />
-              <span className="hidden sm:inline">Quiz</span>
-            </button>
+
+            {!multiSelectMode && activeDoc && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => onOpenViewer(activeDoc._id, 1, '')}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700/80 bg-slate-800/70 px-2.5 py-1.5 text-xs font-medium text-slate-200 transition hover:border-emerald-500/40 hover:bg-emerald-500/10 hover:text-emerald-300"
+                  title="Open Split-Screen Page Reader"
+                >
+                  <PanelRightOpen className="h-3.5 w-3.5 text-emerald-400" />
+                  <span className="hidden lg:inline">Reader</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onOpenStudyTools('summary')}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700/80 bg-slate-800/70 px-2.5 py-1.5 text-xs font-medium text-slate-200 transition hover:border-emerald-500/40 hover:bg-emerald-500/10 hover:text-emerald-300"
+                  title="Open AI Summary"
+                >
+                  <BookOpen className="h-3.5 w-3.5 text-emerald-400" />
+                  <span className="hidden sm:inline">Summary</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onOpenStudyTools('flashcards')}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700/80 bg-slate-800/70 px-2.5 py-1.5 text-xs font-medium text-slate-200 transition hover:border-emerald-500/40 hover:bg-emerald-500/10 hover:text-emerald-300"
+                  title="Open AI Flashcards"
+                >
+                  <Layers className="h-3.5 w-3.5 text-emerald-400" />
+                  <span className="hidden sm:inline">Flashcards</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onOpenStudyTools('quiz')}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700/80 bg-slate-800/70 px-2.5 py-1.5 text-xs font-medium text-slate-200 transition hover:border-emerald-500/40 hover:bg-emerald-500/10 hover:text-emerald-300"
+                  title="Open AI Quiz"
+                >
+                  <HelpCircle className="h-3.5 w-3.5 text-emerald-400" />
+                  <span className="hidden sm:inline">Quiz</span>
+                </button>
+              </>
+            )}
           </div>
         )}
       </header>
@@ -184,32 +237,36 @@ export default function ChatWindow({
       {/* Message Stream / Empty States */}
       <div className="flex flex-1 flex-col overflow-y-auto px-4 py-6 sm:px-6">
         <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col space-y-6">
-          {!activeDoc ? (
+          {!hasTargetDocs ? (
             <div className="my-auto rounded-2xl border border-slate-800 bg-slate-900/60 p-8 text-center shadow-xl">
               <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-emerald-500/15 text-emerald-400 ring-1 ring-emerald-500/30">
                 <Leaf className="h-7 w-7" />
               </div>
-              <h3 className="mt-4 text-xl font-bold text-slate-100">Welcome to QueryLeaf</h3>
+              <h3 className="mt-4 text-xl font-bold text-slate-100">
+                {multiSelectMode ? 'Multi-PDF Comparison Mode' : 'Welcome to QueryLeaf'}
+              </h3>
               <p className="mx-auto mt-2 max-w-md text-sm leading-relaxed text-slate-400">
-                Your private page-aware PDF research & study portal. Upload a PDF to start immediately — or sign in anytime to keep your library across devices.
+                {multiSelectMode
+                  ? 'Select up to 5 PDFs from the sidebar to ask cross-document questions and compare concepts.'
+                  : 'Your private page-aware PDF research & study portal. Upload standard or scanned PDFs to start immediately.'}
               </p>
               <div className="mt-6 grid gap-3 text-left sm:grid-cols-3">
                 <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-3.5">
-                  <p className="text-xs font-semibold text-emerald-400">1. Private Upload</p>
+                  <p className="text-xs font-semibold text-emerald-400">1. Smart Ingestion</p>
                   <p className="mt-1 text-xs text-slate-400">
-                    Isolated per session/account with duplicate check & 768-d vectors.
+                    Course tags, duplicate check, AI OCR for scans & 768-d vectors.
                   </p>
                 </div>
                 <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-3.5">
-                  <p className="text-xs font-semibold text-emerald-400">2. Streaming Citations</p>
+                  <p className="text-xs font-semibold text-emerald-400">2. Split-Screen Reader</p>
                   <p className="mt-1 text-xs text-slate-400">
-                    Live token answers with clickable [Page X] sources saved to history.
+                    Click any [Page X] citation to inspect the exact source page side-by-side.
                   </p>
                 </div>
                 <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-3.5">
-                  <p className="text-xs font-semibold text-emerald-400">3. Study Tools</p>
+                  <p className="text-xs font-semibold text-emerald-400">3. Study & Export</p>
                   <p className="mt-1 text-xs text-slate-400">
-                    Cached summaries, flip flashcards & scored interactive quizzes.
+                    Summaries, flashcards & quizzes with Markdown and Anki CSV export.
                   </p>
                 </div>
               </div>
@@ -226,14 +283,16 @@ export default function ChatWindow({
               </div>
               <div>
                 <h3 className="text-xl font-bold text-slate-100">
-                  Ask anything about {activeDoc.fileName}
+                  {multiSelectMode
+                    ? `Ask across ${selectedDocs.length} selected PDFs`
+                    : `Ask anything about ${activeDoc.fileName}`}
                 </h3>
                 <p className="mt-1.5 text-xs text-slate-400">
-                  Answers stream live with exact <code className="font-mono text-emerald-400">[Page X]</code> citations and stay saved across refreshes.
+                  Click any <code className="font-mono text-emerald-400">[Page X]</code> pill in the answer to open the Split-Screen Page Reader.
                 </p>
               </div>
               <div className="grid gap-3 sm:grid-cols-3">
-                {STARTER_PROMPTS.map((prompt) => (
+                {promptsToShow.map((prompt) => (
                   <button
                     key={prompt}
                     type="button"
@@ -324,8 +383,11 @@ export default function ChatWindow({
                               return (
                                 <button
                                   type="button"
-                                  onClick={() => handlePagePillClick(idx, pageNum)}
+                                  onClick={() =>
+                                    handlePagePillClick(idx, pageNum, msg.citations || [])
+                                  }
                                   className="mx-0.5 inline-flex items-center rounded bg-emerald-500/20 px-1.5 py-0.5 font-mono text-[11px] font-medium text-emerald-300 ring-1 ring-emerald-500/30 transition hover:bg-emerald-500/30"
+                                  title="Open page in Split-Screen Reader"
                                 >
                                   {children}
                                 </button>
@@ -358,14 +420,22 @@ export default function ChatWindow({
                       <div className="grid gap-2 sm:grid-cols-2">
                         {msg.citations.map((cit, cIdx) => (
                           <div
-                            key={`${cit.chunkIndex ?? cIdx}-${cit.pageNumber}`}
+                            key={`${cit.documentId ?? ''}-${cit.chunkIndex ?? cIdx}-${cit.pageNumber}`}
                             id={`cit-${idx}-${cit.pageNumber}`}
                           >
                             <CitationCard
                               citation={cit}
+                              showFileName={multiSelectMode}
                               isHighlighted={
                                 highlightedCitation?.messageIdx === idx &&
                                 highlightedCitation?.pageNumber === cit.pageNumber
+                              }
+                              onOpenPage={(c) =>
+                                onOpenViewer?.(
+                                  c.documentId || activeDoc?._id,
+                                  c.pageNumber,
+                                  c.snippet
+                                )
                               }
                             />
                           </div>
@@ -399,17 +469,21 @@ export default function ChatWindow({
               value={input}
               onChange={handleInputResize}
               onKeyDown={handleKeyDown}
-              disabled={!activeDoc || isAsking}
+              disabled={!hasTargetDocs || isAsking}
               placeholder={
-                activeDoc
-                  ? `Ask a question about ${activeDoc.fileName}...`
-                  : 'Select or upload a PDF to start chatting...'
+                multiSelectMode
+                  ? selectedDocs.length > 0
+                    ? `Ask across ${selectedDocs.length} selected PDFs...`
+                    : 'Select PDFs from the sidebar to compare...'
+                  : activeDoc
+                    ? `Ask a question about ${activeDoc.fileName}...`
+                    : 'Select or upload a PDF to start chatting...'
               }
               className="max-h-40 min-h-[40px] flex-1 resize-none bg-transparent px-2.5 py-2 text-sm text-slate-100 placeholder-slate-500 focus:outline-none disabled:cursor-not-allowed disabled:opacity-50"
             />
             <button
               type="submit"
-              disabled={!activeDoc || isAsking || !input.trim()}
+              disabled={!hasTargetDocs || isAsking || !input.trim()}
               className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-500 text-slate-950 transition hover:bg-emerald-400 disabled:cursor-not-allowed disabled:bg-slate-800 disabled:text-slate-500"
               aria-label="Send question"
             >

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { AlertCircle, CheckCircle2, X } from 'lucide-react';
 import Sidebar from '../components/Sidebar.jsx';
 import ChatWindow from '../components/ChatWindow.jsx';
+import PdfViewerPane from '../components/PdfViewerPane.jsx';
 import StudyToolsModal from '../components/StudyToolsModal.jsx';
 import AuthModal from '../components/AuthModal.jsx';
 import {
@@ -9,6 +10,7 @@ import {
   logoutUser,
   getDocuments,
   uploadDocument,
+  updateDocumentTag,
   deleteDocument,
   getChatHistory,
   clearChatHistory,
@@ -21,21 +23,33 @@ import {
 export default function Home() {
   const [documents, setDocuments] = useState([]);
   const [activeDocId, setActiveDocId] = useState(null);
+  const [multiSelectMode, setMultiSelectMode] = useState(false);
+  const [selectedDocIds, setSelectedDocIds] = useState([]);
   const [isLoadingDocs, setIsLoadingDocs] = useState(true);
   const [backendOffline, setBackendOffline] = useState(false);
 
   const [authState, setAuthState] = useState({
     isAuthenticated: false,
     user: null,
+    googleAuthEnabled: false,
     quota: null,
   });
   const [authModalOpen, setAuthModalOpen] = useState(false);
 
   const [chatsByDoc, setChatsByDoc] = useState({});
+  const [multiChatMessages, setMultiChatMessages] = useState([]);
   const [loadedHistoryIds, setLoadedHistoryIds] = useState({});
   const [loadingHistoryDocId, setLoadingHistoryDocId] = useState(null);
-  const [askingDocIds, setAskingDocIds] = useState({});
+  const [askingKeys, setAskingKeys] = useState({});
   const [studyCacheByDoc, setStudyCacheByDoc] = useState({});
+  const [localBlobUrls, setLocalBlobUrls] = useState({});
+
+  const [viewerState, setViewerState] = useState({
+    open: false,
+    documentId: null,
+    pageNumber: 1,
+    highlightSnippet: '',
+  });
 
   const [uploadState, setUploadState] = useState({
     uploading: false,
@@ -51,7 +65,7 @@ export default function Home() {
   });
 
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
-  const [toast, setToast] = useState(null); // { type: 'error' | 'info', message: string }
+  const [toast, setToast] = useState(null);
 
   const showToast = useCallback((type, message) => {
     setToast({ type, message });
@@ -64,6 +78,7 @@ export default function Home() {
       setAuthState({
         isAuthenticated: Boolean(me.isAuthenticated),
         user: me.user || null,
+        googleAuthEnabled: Boolean(me.googleAuthEnabled),
         quota: docsRes.quota || me.quota || null,
       });
       setDocuments(docsRes.documents);
@@ -87,9 +102,16 @@ export default function Home() {
     refreshWorkspace();
   }, [refreshWorkspace]);
 
-  // Fetch saved MongoDB conversation when selecting a document
+  // Revoke any local PDF blob URLs on unmount
   useEffect(() => {
-    if (!activeDocId || loadedHistoryIds[activeDocId]) return;
+    return () => {
+      Object.values(localBlobUrls).forEach((url) => URL.revokeObjectURL(url));
+    };
+  }, [localBlobUrls]);
+
+  // Fetch saved MongoDB conversation when selecting a single PDF
+  useEffect(() => {
+    if (multiSelectMode || !activeDocId || loadedHistoryIds[activeDocId]) return;
 
     let cancelled = false;
     const fetchHistory = async () => {
@@ -118,7 +140,7 @@ export default function Home() {
     return () => {
       cancelled = true;
     };
-  }, [activeDocId, loadedHistoryIds]);
+  }, [multiSelectMode, activeDocId, loadedHistoryIds]);
 
   const handleUpload = async (file) => {
     setUploadState({
@@ -141,14 +163,24 @@ export default function Home() {
         }
       );
 
+      // Keep local Blob URL in session for instant PDF page visual preview
+      const blobUrl = URL.createObjectURL(file);
+      setLocalBlobUrls((prev) => {
+        if (prev[createdDoc._id]) URL.revokeObjectURL(prev[createdDoc._id]);
+        return { ...prev, [createdDoc._id]: blobUrl };
+      });
+
       setDocuments((prev) => [createdDoc, ...prev.filter((d) => d._id !== createdDoc._id)]);
       setActiveDocId(createdDoc._id);
+      setMultiSelectMode(false);
       setBackendOffline(false);
       if (quota) {
         setAuthState((prev) => ({ ...prev, quota }));
       }
       if (duplicate) {
         showToast('info', message || `"${createdDoc.fileName}" is already in your library.`);
+      } else if (createdDoc.ocrApplied) {
+        showToast('info', `Indexed "${createdDoc.fileName}" using AI OCR.`);
       }
       setUploadState({
         uploading: false,
@@ -171,6 +203,15 @@ export default function Home() {
     }
   };
 
+  const handleUpdateTag = async (docId, folderTag) => {
+    try {
+      const updated = await updateDocumentTag(docId, folderTag);
+      setDocuments((prev) => prev.map((d) => (d._id === docId ? updated : d)));
+    } catch (err) {
+      showToast('error', extractErrorMessage(err, 'Failed to update folder tag.'));
+    }
+  };
+
   const handleDeleteDoc = async (docId) => {
     try {
       const res = await deleteDocument(docId);
@@ -181,6 +222,20 @@ export default function Home() {
         );
         return remaining;
       });
+      setSelectedDocIds((prev) => prev.filter((id) => id !== docId));
+
+      if (viewerState.documentId === docId) {
+        setViewerState({ open: false, documentId: null, pageNumber: 1, highlightSnippet: '' });
+      }
+
+      if (localBlobUrls[docId]) {
+        URL.revokeObjectURL(localBlobUrls[docId]);
+        setLocalBlobUrls((prev) => {
+          const next = { ...prev };
+          delete next[docId];
+          return next;
+        });
+      }
 
       if (res.quota) {
         setAuthState((prev) => ({ ...prev, quota: res.quota }));
@@ -206,7 +261,35 @@ export default function Home() {
     }
   };
 
+  const handleToggleMultiMode = () => {
+    setMultiSelectMode((prev) => {
+      const next = !prev;
+      if (next) {
+        setSelectedDocIds(activeDocId ? [activeDocId] : []);
+        setViewerState((v) => ({ ...v, open: false }));
+      }
+      return next;
+    });
+  };
+
+  const handleToggleSelectDoc = (docId) => {
+    setSelectedDocIds((prev) => {
+      if (prev.includes(docId)) {
+        return prev.filter((id) => id !== docId);
+      }
+      if (prev.length >= 5) {
+        showToast('error', 'You can compare up to 5 PDFs at a time.');
+        return prev;
+      }
+      return [...prev, docId];
+    });
+  };
+
   const handleClearChat = async () => {
+    if (multiSelectMode) {
+      setMultiChatMessages([]);
+      return;
+    }
     if (!activeDocId) return;
     try {
       await clearChatHistory(activeDocId);
@@ -218,10 +301,16 @@ export default function Home() {
   };
 
   const handleSendMessage = async (questionText) => {
-    const targetDocId = activeDocId;
-    if (!targetDocId || askingDocIds[targetDocId]) return;
+    const targetIds = multiSelectMode ? selectedDocIds : activeDocId ? [activeDocId] : [];
+    if (targetIds.length === 0) return;
 
-    const existingMessages = chatsByDoc[targetDocId] || [];
+    const chatKey = multiSelectMode ? 'MULTI' : activeDocId;
+    if (askingKeys[chatKey]) return;
+
+    const existingMessages = multiSelectMode
+      ? multiChatMessages
+      : chatsByDoc[activeDocId] || [];
+
     const history = existingMessages
       .filter((m) => !m.isError)
       .slice(-6)
@@ -233,38 +322,39 @@ export default function Home() {
     const userMsgId = `user-${Date.now()}`;
     const streamMsgId = `assistant-${Date.now()}`;
 
-    setChatsByDoc((prev) => ({
-      ...prev,
-      [targetDocId]: [
-        ...(prev[targetDocId] || []),
-        { id: userMsgId, role: 'user', content: questionText },
-        {
-          id: streamMsgId,
-          role: 'assistant',
-          content: '',
-          citations: [],
-          isStreaming: true,
-        },
-      ],
-    }));
+    const appendMsgs = (prevList) => [
+      ...prevList,
+      { id: userMsgId, role: 'user', content: questionText },
+      { id: streamMsgId, role: 'assistant', content: '', citations: [], isStreaming: true },
+    ];
 
-    setAskingDocIds((prev) => ({ ...prev, [targetDocId]: true }));
+    if (multiSelectMode) {
+      setMultiChatMessages(appendMsgs);
+    } else {
+      setChatsByDoc((prev) => ({ ...prev, [activeDocId]: appendMsgs(prev[activeDocId] || []) }));
+    }
+
+    setAskingKeys((prev) => ({ ...prev, [chatKey]: true }));
+
+    const updateStreamMsg = (updater) => {
+      if (multiSelectMode) {
+        setMultiChatMessages((list) => list.map((m) => (m.id === streamMsgId ? updater(m) : m)));
+      } else {
+        setChatsByDoc((prev) => ({
+          ...prev,
+          [chatKey]: (prev[chatKey] || []).map((m) => (m.id === streamMsgId ? updater(m) : m)),
+        }));
+      }
+    };
 
     try {
       const { answer, citations, quota } = await askQuestionStream({
-        documentId: targetDocId,
+        documentId: targetIds.length === 1 ? targetIds[0] : undefined,
+        documentIds: targetIds,
         question: questionText,
         history,
         onToken: (delta) => {
-          setChatsByDoc((prev) => {
-            const list = prev[targetDocId] || [];
-            return {
-              ...prev,
-              [targetDocId]: list.map((msg) =>
-                msg.id === streamMsgId ? { ...msg, content: msg.content + delta } : msg
-              ),
-            };
-          });
+          updateStreamMsg((msg) => ({ ...msg, content: msg.content + delta }));
         },
       });
 
@@ -273,36 +363,37 @@ export default function Home() {
         setAuthState((prev) => ({ ...prev, quota }));
       }
 
-      setChatsByDoc((prev) => {
-        const list = prev[targetDocId] || [];
-        return {
-          ...prev,
-          [targetDocId]: list.map((msg) =>
-            msg.id === streamMsgId
-              ? { ...msg, content: answer, citations, isStreaming: false }
-              : msg
-          ),
-        };
-      });
+      updateStreamMsg((msg) => ({
+        ...msg,
+        content: answer,
+        citations,
+        isStreaming: false,
+      }));
     } catch (err) {
       if (isBackendOfflineError(err)) {
         setBackendOffline(true);
       }
       const errText = extractErrorMessage(err, 'Could not generate an answer. Please try again.');
-      setChatsByDoc((prev) => {
-        const list = prev[targetDocId] || [];
-        return {
-          ...prev,
-          [targetDocId]: list.map((msg) =>
-            msg.id === streamMsgId
-              ? { ...msg, content: errText, isError: true, isStreaming: false, citations: [] }
-              : msg
-          ),
-        };
-      });
+      updateStreamMsg((msg) => ({
+        ...msg,
+        content: errText,
+        isError: true,
+        isStreaming: false,
+        citations: [],
+      }));
     } finally {
-      setAskingDocIds((prev) => ({ ...prev, [targetDocId]: false }));
+      setAskingKeys((prev) => ({ ...prev, [chatKey]: false }));
     }
+  };
+
+  const handleOpenViewer = (docId, pageNumber = 1, highlightSnippet = '') => {
+    if (!docId) return;
+    setViewerState({
+      open: true,
+      documentId: docId,
+      pageNumber,
+      highlightSnippet,
+    });
   };
 
   const handleOpenStudyTools = (tab) => {
@@ -346,22 +437,25 @@ export default function Home() {
 
   const handleAuthSuccess = async (result) => {
     setChatsByDoc({});
+    setMultiChatMessages([]);
     setLoadedHistoryIds({});
     setStudyCacheByDoc({});
     await refreshWorkspace();
     const claimedMsg =
       result.claimedDocsCount > 0
-        ? ` Signed in & saved ${result.claimedDocsCount} PDF(s) to your account!`
-        : ` Welcome, ${result.user?.name || 'back'}!`;
-    showToast('info', claimedMsg.trim());
+        ? `Signed in & saved ${result.claimedDocsCount} PDF(s) to your account!`
+        : `Welcome, ${result.user?.name || 'back'}!`;
+    showToast('info', claimedMsg);
   };
 
   const handleLogout = async () => {
     try {
       await logoutUser();
       setChatsByDoc({});
+      setMultiChatMessages([]);
       setLoadedHistoryIds({});
       setStudyCacheByDoc({});
+      setViewerState({ open: false, documentId: null, pageNumber: 1, highlightSnippet: '' });
       await refreshWorkspace();
       showToast('info', 'Signed out. Switched back to Guest workspace.');
     } catch (err) {
@@ -370,9 +464,15 @@ export default function Home() {
   };
 
   const activeDoc = documents.find((d) => d._id === activeDocId) || null;
-  const activeMessages = activeDocId ? chatsByDoc[activeDocId] || [] : [];
-  const isAsking = Boolean(activeDocId && askingDocIds[activeDocId]);
-  const isLoadingHistory = Boolean(activeDocId && loadingHistoryDocId === activeDocId);
+  const selectedDocs = documents.filter((d) => selectedDocIds.includes(d._id));
+  const activeMessages = multiSelectMode
+    ? multiChatMessages
+    : activeDocId
+      ? chatsByDoc[activeDocId] || []
+      : [];
+  const chatKey = multiSelectMode ? 'MULTI' : activeDocId;
+  const isAsking = Boolean(chatKey && askingKeys[chatKey]);
+  const isLoadingHistory = Boolean(!multiSelectMode && activeDocId && loadingHistoryDocId === activeDocId);
   const activeStudyCache = activeDocId ? studyCacheByDoc[activeDocId] || {} : {};
 
   return (
@@ -380,8 +480,13 @@ export default function Home() {
       <Sidebar
         documents={documents}
         activeDocId={activeDocId}
+        selectedDocIds={selectedDocIds}
+        multiSelectMode={multiSelectMode}
+        onToggleMultiMode={handleToggleMultiMode}
+        onToggleSelectDoc={handleToggleSelectDoc}
         onSelectDoc={setActiveDocId}
         onDeleteDoc={handleDeleteDoc}
+        onUpdateTag={handleUpdateTag}
         isLoadingDocs={isLoadingDocs}
         uploadState={uploadState}
         onUpload={handleUpload}
@@ -397,6 +502,8 @@ export default function Home() {
 
       <ChatWindow
         activeDoc={activeDoc}
+        selectedDocs={selectedDocs}
+        multiSelectMode={multiSelectMode}
         messages={activeMessages}
         isAsking={isAsking}
         isLoadingHistory={isLoadingHistory}
@@ -404,7 +511,20 @@ export default function Home() {
         onClearChat={handleClearChat}
         onOpenStudyTools={handleOpenStudyTools}
         onOpenSidebar={() => setMobileSidebarOpen(true)}
+        onOpenViewer={handleOpenViewer}
         backendOffline={backendOffline}
+      />
+
+      <PdfViewerPane
+        isOpen={viewerState.open}
+        documentId={viewerState.documentId}
+        pageNumber={viewerState.pageNumber}
+        highlightSnippet={viewerState.highlightSnippet}
+        localBlobUrl={viewerState.documentId ? localBlobUrls[viewerState.documentId] : null}
+        onChangePage={(nextPage) =>
+          setViewerState((prev) => ({ ...prev, pageNumber: nextPage, highlightSnippet: '' }))
+        }
+        onClose={() => setViewerState((prev) => ({ ...prev, open: false }))}
       />
 
       <StudyToolsModal
@@ -420,6 +540,7 @@ export default function Home() {
         isOpen={authModalOpen}
         onClose={() => setAuthModalOpen(false)}
         onAuthSuccess={handleAuthSuccess}
+        googleAuthEnabled={authState.googleAuthEnabled}
       />
 
       {toast && (
