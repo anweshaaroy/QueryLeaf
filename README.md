@@ -9,6 +9,12 @@
 **Smart RAG & PDF Assistant with Page-Aware Vector Search, Inline Citations & AI Study Tools**
 
 <p>
+  <a href="https://query-leaf-nine.vercel.app" target="_blank">
+    <img src="https://img.shields.io/badge/%F0%9F%9A%80_LIVE_DEMO-QUERY--LEAF--NINE.VERCEL.APP-10b981?style=for-the-badge&logo=vercel&logoColor=white&labelColor=0f172a" alt="Live Demo" />
+  </a>
+</p>
+
+<p>
   <img src="https://img.shields.io/badge/React-19.3-38bdf8?style=flat-square&logo=react&logoColor=white" alt="React 19.3" />
   <img src="https://img.shields.io/badge/Vite-8.4-646cff?style=flat-square&logo=vite&logoColor=white" alt="Vite 8.4" />
   <img src="https://img.shields.io/badge/Tailwind_CSS-4.3-06b6d4?style=flat-square&logo=tailwindcss&logoColor=white" alt="Tailwind CSS 4.3" />
@@ -223,3 +229,37 @@ npm run build
 cd ../server
 npm start
 ```
+
+---
+
+## 📱 Responsive Design
+
+<p align="center">
+  <strong>🧩 Optimized For All Devices</strong>
+</p>
+
+<div align="center">
+
+| 📱 Mobile | 📟 Tablet | 💻 Laptop | 🖥️ Desktop | 🖥️ 4K Display |
+| :---: | :---: | :---: | :---: | :---: |
+| `320px+` | `768px+` | `1024px+` | `1440px+` | `2560px+` |
+| ✅ Optimized | ✅ Responsive | ✅ Enhanced | ✅ Full Experience | ✅ Ultra HD Ready |
+
+</div>
+
+### 📐 Breakpoint Strategy
+
+- **Small Mobile (`320px – 639px`):** Single-column portal layout, `100dvh` mobile-safe viewport height, slide-over Library drawer, compact Study Tools icon bar, and full-width Page Reader overlay.
+- **Tablet (`640px – 1023px`):** Two-column Starter Prompts & Citation Cards grid with touch-friendly wrapped header actions and search/tag filtering.
+- **Laptop (`1024px – 1279px`):** Persistent `w-80` Emerald/Slate sidebar alongside the centered RAG chat workspace and collapsible Split-Screen Page Reader (`400px`).
+- **Desktop & Wide (`1280px – 2560px+`):** Full three-pane research view (Library Sidebar + centered `max-w-3xl` chat stream + `460px` Split-Screen PDF/Page Reader).
+
+---
+
+<div align="center">
+
+Built with 🌿 by **Anwesha Roy** · Powered by **MongoDB Atlas Vector Search** &amp; **Google Gemini**
+
+[🚀 Launch Live Portal](https://query-leaf-nine.vercel.app) · [⭐ Star on GitHub](https://github.com/anweshaaroy/QueryLeaf)
+
+</div>
