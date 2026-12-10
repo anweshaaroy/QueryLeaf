@@ -19,6 +19,7 @@ import {
   PanelRightOpen,
   FileUp,
   BookOpenCheck,
+  ExternalLink,
 } from 'lucide-react';
 import CitationCard from './CitationCard.jsx';
 import { exportChatAsMarkdown } from '../utils/exportUtils.js';
@@ -474,56 +475,95 @@ export default function ChatWindow({
         </div>
       </div>
 
-      {/* Sticky Composer */}
-      <div className="border-t border-slate-800/80 bg-slate-900/70 px-4 py-3 backdrop-blur-md sm:px-6">
-        <form onSubmit={handleSubmit} className="mx-auto max-w-3xl">
-          <div className="flex items-end gap-2 rounded-2xl border border-slate-700/80 bg-slate-950/90 p-2 focus-within:border-emerald-500/60 focus-within:ring-1 focus-within:ring-emerald-500/30">
-            <textarea
-              ref={textareaRef}
-              rows={1}
-              value={input}
-              onChange={handleInputResize}
-              onKeyDown={handleKeyDown}
-              disabled={!hasTargetDocs || isAsking}
-              placeholder={
-                multiSelectMode
-                  ? selectedDocs.length > 0
+      {/* Sticky Composer (Active Chat) or Compact Portal Footer (Welcome State) */}
+      {hasTargetDocs ? (
+        <div className="border-t border-slate-800/80 bg-slate-900/70 px-4 py-3 backdrop-blur-md sm:px-6">
+          <form onSubmit={handleSubmit} className="mx-auto max-w-3xl">
+            <div className="flex items-end gap-2 rounded-2xl border border-slate-700/80 bg-slate-950/90 p-2 focus-within:border-emerald-500/60 focus-within:ring-1 focus-within:ring-emerald-500/30">
+              <textarea
+                ref={textareaRef}
+                rows={1}
+                value={input}
+                onChange={handleInputResize}
+                onKeyDown={handleKeyDown}
+                disabled={isAsking}
+                placeholder={
+                  multiSelectMode
                     ? `Ask across ${selectedDocs.length} selected PDFs...`
-                    : 'Select PDFs from the sidebar to compare...'
-                  : activeDoc
-                    ? `Ask a question about ${activeDoc.fileName}...`
-                    : 'Select or upload a PDF to start chatting...'
-              }
-              className="max-h-40 min-h-[40px] flex-1 resize-none bg-transparent px-2.5 py-2 text-sm text-slate-100 placeholder-slate-500 focus:outline-none disabled:cursor-not-allowed disabled:opacity-50"
-            />
-            <button
-              type="submit"
-              disabled={!hasTargetDocs || isAsking || !input.trim()}
-              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-500 text-slate-950 transition hover:bg-emerald-400 disabled:cursor-not-allowed disabled:bg-slate-800 disabled:text-slate-500"
-              aria-label="Send question"
-            >
-              {isAsking ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
-              ) : (
-                <Send className="h-4 w-4" />
-              )}
-            </button>
+                    : `Ask a question about ${activeDoc.fileName}...`
+                }
+                className="max-h-40 min-h-[40px] flex-1 resize-none bg-transparent px-2.5 py-2 text-sm text-slate-100 placeholder-slate-500 focus:outline-none disabled:cursor-not-allowed disabled:opacity-50"
+              />
+              <button
+                type="submit"
+                disabled={isAsking || !input.trim()}
+                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-500 text-slate-950 transition hover:bg-emerald-400 disabled:cursor-not-allowed disabled:bg-slate-800 disabled:text-slate-500"
+                aria-label="Send question"
+              >
+                {isAsking ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <Send className="h-4 w-4" />
+                )}
+              </button>
+            </div>
+            <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
+              <span className="flex items-center gap-1.5">
+                <kbd className="rounded border border-slate-700/80 bg-slate-800/80 px-1.5 py-0.5 font-mono text-[11px] text-slate-300">
+                  Enter
+                </kbd>
+                <span>to send</span>
+                <span>·</span>
+                <kbd className="rounded border border-slate-700/80 bg-slate-800/80 px-1.5 py-0.5 font-mono text-[11px] text-slate-300">
+                  Shift+Enter
+                </kbd>
+                <span>new line</span>
+              </span>
+              <span>Verify answers using clickable page citations</span>
+            </div>
+          </form>
+        </div>
+      ) : (
+        <footer className="border-t border-slate-800/80 bg-slate-900/50 px-5 py-3.5 backdrop-blur-md sm:px-6">
+          <div className="mx-auto flex max-w-5xl flex-col gap-1.5 text-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-slate-400">
+                <span className="inline-flex h-5 w-5 items-center justify-center rounded-md bg-emerald-500/15 text-emerald-400 ring-1 ring-emerald-500/30">
+                  <Leaf className="h-3 w-3" />
+                </span>
+                <span className="font-semibold text-slate-200">QueryLeaf</span>
+                <span className="text-slate-600">·</span>
+                <span>AI Research Workspace</span>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2 text-slate-400">
+                <span>Vector Search</span>
+                <span className="text-slate-700">·</span>
+                <span>Gemini AI</span>
+                <span className="text-slate-700">·</span>
+                <span>MongoDB Atlas</span>
+                <span className="text-slate-700">·</span>
+                <a
+                  href="https://github.com/anweshaaroy/QueryLeaf"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 font-medium text-slate-300 transition hover:text-emerald-400"
+                >
+                  GitHub
+                  <ExternalLink className="h-3 w-3" />
+                </a>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
+              <span>
+                Grounded in your uploaded PDFs — verify key answers using clickable page citations.
+              </span>
+              <span>© {new Date().getFullYear()} QueryLeaf</span>
+            </div>
           </div>
-          <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
-            <span>
-              <kbd className="rounded bg-slate-800 px-1 py-0.5 font-mono text-[10px]">Enter</kbd> to
-              send ·{' '}
-              <kbd className="rounded bg-slate-800 px-1 py-0.5 font-mono text-[10px]">
-                Shift+Enter
-              </kbd>{' '}
-              new line
-            </span>
-            <span className="text-slate-500">
-              Verify answers using clickable page citations
-            </span>
-          </div>
-        </form>
-      </div>
+        </footer>
+      )}
     </main>
   );
 }
