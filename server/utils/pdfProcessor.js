@@ -25,9 +25,18 @@ function normalizePageText(rawText = '') {
     .trim();
 }
 
+export function inferFolderTagFromFilename(fileName = '') {
+  const match = String(fileName).match(/(?:^|[^A-Za-z0-9])([A-Za-z]{2,5}[-_ ]?\d{3,4})(?:[^A-Za-z0-9]|$)/);
+  if (match) {
+    return match[1].replace(/[-_ ]+/g, '').toUpperCase().slice(0, 32);
+  }
+  return 'General';
+}
+
 /**
  * Extracts text per page from a PDF Buffer using pdf-parse's pagerender hook.
- * Returns { pageCount, pages: [{ pageNumber, text }], previewText }.
+ * If < 50 selectable characters are found (scanned PDF), returns needsOcr: true
+ * when within safe Multimodal OCR limits so the caller can run Gemini OCR.
  */
 export async function extractPagesFromPdf(buffer) {
   if (!Buffer.isBuffer(buffer) || buffer.length < 5) {
@@ -93,14 +102,23 @@ export async function extractPagesFromPdf(buffer) {
 
   pages.sort((a, b) => a.pageNumber - b.pageNumber);
 
+  const pageCount = parsed?.numpages || pages.length;
   const totalNonWhitespace = pages.reduce(
     (sum, p) => sum + p.text.replace(/\s+/g, '').length,
     0
   );
 
   if (totalNonWhitespace < 50) {
+    if (pageCount <= 10 && buffer.length <= 12 * 1024 * 1024) {
+      return {
+        pageCount,
+        pages: [],
+        previewText: '',
+        needsOcr: true,
+      };
+    }
     throw new PdfProcessingError(
-      'No selectable text was found in this PDF. Scanned image-only PDFs are not supported yet.',
+      'No selectable text was found in this PDF. Scanned PDFs over 10 pages / 12 MB require external OCR.',
       422,
       'PDF_NO_TEXT'
     );
@@ -110,9 +128,10 @@ export async function extractPagesFromPdf(buffer) {
   const previewText = firstNonEmptyPage ? firstNonEmptyPage.text.slice(0, 300) : '';
 
   return {
-    pageCount: parsed?.numpages || pages.length,
+    pageCount,
     pages,
     previewText,
+    needsOcr: false,
   };
 }
 

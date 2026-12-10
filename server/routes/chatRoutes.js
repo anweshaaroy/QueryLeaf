@@ -23,6 +23,7 @@ const router = express.Router();
 
 const ALLOWED_STUDY_MODES = ['summary', 'flashcards', 'quiz'];
 const MAX_STUDY_CONTEXT_CHUNKS = 24;
+const MAX_MULTI_DOC_COUNT = 5;
 
 function sampleRepresentativeChunks(allChunks, maxCount = MAX_STUDY_CONTEXT_CHUNKS) {
   if (allChunks.length <= maxCount) return allChunks;
@@ -42,32 +43,58 @@ function sampleRepresentativeChunks(allChunks, maxCount = MAX_STUDY_CONTEXT_CHUN
 }
 
 /**
- * Ensures the requested documentId exists, is owned by the current caller, and is ready.
+ * Ensures one or more documentIds exist, are owned by the caller, and are ready.
+ * Returns { docs, docNameMap, isMultiDoc }.
  */
-async function requireOwnedReadyDocument(documentId, ownerKey) {
-  if (!documentId || !mongoose.isValidObjectId(documentId)) {
-    const err = new Error('Please provide a valid documentId.');
+async function requireOwnedReadyDocuments(rawIds, ownerKey) {
+  const uniqueIds = [...new Set(rawIds.filter(Boolean).map(String))];
+  if (uniqueIds.length === 0 || uniqueIds.length > MAX_MULTI_DOC_COUNT) {
+    const err = new Error(`Please select between 1 and ${MAX_MULTI_DOC_COUNT} valid PDFs.`);
     err.statusCode = 400;
     err.code = 'INVALID_DOCUMENT_ID';
     throw err;
   }
 
-  const doc = await Document.findOne({ _id: documentId, ownerKey }).lean();
-  if (!doc) {
-    const err = new Error('Document not found.');
+  for (const id of uniqueIds) {
+    if (!mongoose.isValidObjectId(id)) {
+      const err = new Error('Please provide valid documentId values.');
+      err.statusCode = 400;
+      err.code = 'INVALID_DOCUMENT_ID';
+      throw err;
+    }
+  }
+
+  const docs = await Document.find({
+    _id: { $in: uniqueIds },
+    ownerKey,
+  }).lean();
+
+  if (docs.length !== uniqueIds.length) {
+    const err = new Error('One or more selected documents were not found.');
     err.statusCode = 404;
     err.code = 'DOCUMENT_NOT_FOUND';
     throw err;
   }
 
-  if (doc.status !== 'ready') {
-    const err = new Error('Document is not ready for querying yet.');
+  if (docs.some((d) => d.status !== 'ready')) {
+    const err = new Error('All selected documents must be ready before querying.');
     err.statusCode = 409;
     err.code = 'DOCUMENT_NOT_READY';
     throw err;
   }
 
-  return doc;
+  const docNameMap = {};
+  for (const d of docs) {
+    docNameMap[String(d._id)] = d.fileName;
+  }
+
+  return {
+    docs,
+    docIds: uniqueIds,
+    docNameMap,
+    isMultiDoc: uniqueIds.length > 1,
+    primaryTitle: docs.map((d) => d.fileName).join(', '),
+  };
 }
 
 async function persistConversationTurn({
@@ -117,14 +144,13 @@ function validateQuestionInput(question) {
 
 /**
  * GET /api/chat/history/:documentId
- * Loads persisted conversation messages for the owned PDF
  */
 router.get('/history/:documentId', async (req, res, next) => {
   try {
     const { documentId } = req.params;
     const { ownerKey } = req.identity;
 
-    await requireOwnedReadyDocument(documentId, ownerKey);
+    await requireOwnedReadyDocuments([documentId], ownerKey);
 
     const convo = await Conversation.findOne({ ownerKey, documentId }).lean();
     return res.status(200).json({
@@ -138,14 +164,13 @@ router.get('/history/:documentId', async (req, res, next) => {
 
 /**
  * DELETE /api/chat/history/:documentId
- * Clears persisted chat messages for the owned PDF
  */
 router.delete('/history/:documentId', async (req, res, next) => {
   try {
     const { documentId } = req.params;
     const { ownerKey } = req.identity;
 
-    await requireOwnedReadyDocument(documentId, ownerKey);
+    await requireOwnedReadyDocuments([documentId], ownerKey);
     await Conversation.deleteOne({ ownerKey, documentId });
 
     return res.status(200).json({ success: true });
@@ -156,42 +181,51 @@ router.delete('/history/:documentId', async (req, res, next) => {
 
 /**
  * POST /api/chat/ask
- * Standard JSON RAG Q&A (kept compatible with API clients) + persistence + daily quota
+ * Supports single documentId OR multi-PDF documentIds[]
  */
 router.post('/ask', async (req, res, next) => {
   try {
-    const { documentId, question, history } = req.body || {};
+    const { documentId, documentIds, question, history } = req.body || {};
     const { ownerKey, isAuthenticated } = req.identity;
 
     const cleanQuestion = validateQuestionInput(question);
-    const doc = await requireOwnedReadyDocument(documentId, ownerKey);
+    const targetIds = Array.isArray(documentIds) && documentIds.length > 0 ? documentIds : [documentId];
+    const { docIds, docNameMap, isMultiDoc, primaryTitle } = await requireOwnedReadyDocuments(
+      targetIds,
+      ownerKey
+    );
     await assertCanAskQuestion(ownerKey);
 
     const [queryVector] = await generateEmbeddings([cleanQuestion], {
       taskType: 'RETRIEVAL_QUERY',
     });
 
-    const rawChunks = await retrieveRelevantChunks(documentId, queryVector, 6);
+    const topK = isMultiDoc ? 8 : 6;
+    const rawChunks = await retrieveRelevantChunks(docIds, queryVector, topK);
     const groundedChunks = selectGroundedChunks(rawChunks);
 
     const { answer, citations } = await generateGroundedAnswer({
       question: cleanQuestion,
-      documentTitle: doc.fileName,
+      documentTitle: primaryTitle,
+      docNameMap,
       chunks: groundedChunks,
       history,
     });
 
-    await Promise.all([
-      persistConversationTurn({
-        ownerKey,
-        documentId,
-        question: cleanQuestion,
-        answer,
-        citations,
-        isAuthenticated,
-      }),
-      incrementQuestionUsage(ownerKey),
-    ]);
+    const tasks = [incrementQuestionUsage(ownerKey)];
+    if (!isMultiDoc) {
+      tasks.push(
+        persistConversationTurn({
+          ownerKey,
+          documentId: docIds[0],
+          question: cleanQuestion,
+          answer,
+          citations,
+          isAuthenticated,
+        })
+      );
+    }
+    await Promise.all(tasks);
 
     const quota = await getQuotaSummary(ownerKey);
 
@@ -208,15 +242,19 @@ router.post('/ask', async (req, res, next) => {
 
 /**
  * POST /api/chat/ask-stream
- * Server-Sent Events (SSE) live token streaming RAG Q&A + persistence + daily quota
+ * Server-Sent Events (SSE) live token streaming RAG Q&A (single OR multi-PDF)
  */
 router.post('/ask-stream', async (req, res, next) => {
   try {
-    const { documentId, question, history } = req.body || {};
+    const { documentId, documentIds, question, history } = req.body || {};
     const { ownerKey, isAuthenticated } = req.identity;
 
     const cleanQuestion = validateQuestionInput(question);
-    const doc = await requireOwnedReadyDocument(documentId, ownerKey);
+    const targetIds = Array.isArray(documentIds) && documentIds.length > 0 ? documentIds : [documentId];
+    const { docIds, docNameMap, isMultiDoc, primaryTitle } = await requireOwnedReadyDocuments(
+      targetIds,
+      ownerKey
+    );
     await assertCanAskQuestion(ownerKey);
 
     res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
@@ -235,28 +273,33 @@ router.post('/ask-stream', async (req, res, next) => {
         taskType: 'RETRIEVAL_QUERY',
       });
 
-      const rawChunks = await retrieveRelevantChunks(documentId, queryVector, 6);
+      const topK = isMultiDoc ? 8 : 6;
+      const rawChunks = await retrieveRelevantChunks(docIds, queryVector, topK);
       const groundedChunks = selectGroundedChunks(rawChunks);
 
       const { answer, citations } = await generateGroundedAnswerStream({
         question: cleanQuestion,
-        documentTitle: doc.fileName,
+        documentTitle: primaryTitle,
+        docNameMap,
         chunks: groundedChunks,
         history,
         onToken: (delta) => sendEvent({ type: 'token', text: delta }),
       });
 
-      await Promise.all([
-        persistConversationTurn({
-          ownerKey,
-          documentId,
-          question: cleanQuestion,
-          answer,
-          citations,
-          isAuthenticated,
-        }),
-        incrementQuestionUsage(ownerKey),
-      ]);
+      const tasks = [incrementQuestionUsage(ownerKey)];
+      if (!isMultiDoc) {
+        tasks.push(
+          persistConversationTurn({
+            ownerKey,
+            documentId: docIds[0],
+            question: cleanQuestion,
+            answer,
+            citations,
+            isAuthenticated,
+          })
+        );
+      }
+      await Promise.all(tasks);
 
       const quota = await getQuotaSummary(ownerKey);
       sendEvent({ type: 'done', answer, citations, quota });
@@ -276,7 +319,6 @@ router.post('/ask-stream', async (req, res, next) => {
 
 /**
  * POST /api/chat/study-tools
- * Cached in MongoDB StudyArtifact collection unless forceRegenerate=true
  */
 router.post('/study-tools', async (req, res, next) => {
   try {
@@ -293,7 +335,8 @@ router.post('/study-tools', async (req, res, next) => {
       });
     }
 
-    const doc = await requireOwnedReadyDocument(documentId, ownerKey);
+    const { docs } = await requireOwnedReadyDocuments([documentId], ownerKey);
+    const doc = docs[0];
 
     if (!forceRegenerate) {
       const cached = await StudyArtifact.findOne({ ownerKey, documentId, mode }).lean();

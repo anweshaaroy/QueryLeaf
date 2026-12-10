@@ -254,10 +254,95 @@ async function generateContentWithRetry(ai, params, maxRetries = 2) {
 }
 
 /**
- * Queries MongoDB Atlas $vectorSearch on queryleaf.chunks scoped to a single documentId.
+ * Extracts text page-by-page from a scanned/image-only PDF using Gemini Multimodal OCR.
  */
-export async function retrieveRelevantChunks(documentId, queryVector, topK = 6) {
-  const objectId = new mongoose.Types.ObjectId(documentId);
+export async function extractPdfPagesWithGeminiOcr(buffer, fallbackPageCount = 1) {
+  const ai = getAiClient();
+  const model = process.env.GEMINI_CHAT_MODEL || DEFAULT_CHAT_MODEL;
+
+  const ocrSchema = {
+    type: Type.OBJECT,
+    properties: {
+      pages: {
+        type: Type.ARRAY,
+        items: {
+          type: Type.OBJECT,
+          properties: {
+            pageNumber: { type: Type.INTEGER },
+            text: { type: Type.STRING },
+          },
+          required: ['pageNumber', 'text'],
+        },
+      },
+    },
+    required: ['pages'],
+  };
+
+  const response = await generateContentWithRetry(ai, {
+    model,
+    contents: [
+      {
+        role: 'user',
+        parts: [
+          {
+            inlineData: {
+              mimeType: 'application/pdf',
+              data: buffer.toString('base64'),
+            },
+          },
+          {
+            text: 'Perform accurate OCR on every page of this PDF. Return clean extracted text per 1-indexed pageNumber without summarizing or skipping content.',
+          },
+        ],
+      },
+    ],
+    config: {
+      responseMimeType: 'application/json',
+      responseSchema: ocrSchema,
+      temperature: 0.1,
+    },
+  });
+
+  let parsed;
+  try {
+    parsed = JSON.parse(response?.text?.trim() || '{}');
+  } catch {
+    parsed = {};
+  }
+
+  const pages = Array.isArray(parsed.pages)
+    ? parsed.pages
+        .map((p, idx) => ({
+          pageNumber: Number(p.pageNumber) || idx + 1,
+          text: String(p.text || '').trim(),
+        }))
+        .filter((p) => p.text.length > 0)
+        .sort((a, b) => a.pageNumber - b.pageNumber)
+    : [];
+
+  const totalChars = pages.reduce((sum, p) => sum + p.text.replace(/\s+/g, '').length, 0);
+  if (totalChars < 50) {
+    throw new GeminiServiceError(
+      'Unable to extract readable text from this scanned PDF even with AI OCR.',
+      422,
+      'PDF_OCR_EMPTY'
+    );
+  }
+
+  return {
+    pageCount: Math.max(fallbackPageCount, pages.length),
+    pages,
+    previewText: pages[0].text.slice(0, 300),
+  };
+}
+
+/**
+ * Queries MongoDB Atlas $vectorSearch on queryleaf.chunks scoped to one or multiple documentIds.
+ */
+export async function retrieveRelevantChunks(documentIds, queryVector, topK = 6) {
+  const idArray = Array.isArray(documentIds) ? documentIds : [documentIds];
+  const objectIds = idArray.map((id) => new mongoose.Types.ObjectId(id));
+  const docFilter = objectIds.length === 1 ? objectIds[0] : { $in: objectIds };
 
   try {
     const results = await Chunk.aggregate([
@@ -268,12 +353,13 @@ export async function retrieveRelevantChunks(documentId, queryVector, topK = 6) 
           queryVector,
           numCandidates: Math.max(topK * 10, 60),
           limit: topK,
-          filter: { documentId: objectId },
+          filter: { documentId: docFilter },
         },
       },
       {
         $project: {
           _id: 0,
+          documentId: 1,
           text: 1,
           pageNumber: 1,
           chunkIndex: 1,
@@ -311,20 +397,32 @@ export function selectGroundedChunks(chunks = []) {
 /**
  * Shared builder for RAG prompt contents and formatted citation cards.
  */
-function buildRagPromptPayload({ question, documentTitle, chunks, history = [] }) {
+function buildRagPromptPayload({
+  question,
+  documentTitle,
+  docNameMap = {},
+  chunks,
+  history = [],
+}) {
+  const isMultiDoc = Object.keys(docNameMap).length > 1;
+
   const contextBlocks = chunks
     .map((chunk, idx) => {
       const pct = typeof chunk.score === 'number' ? Math.round(chunk.score * 100) : 0;
-      return `[Source ${idx + 1} | Page ${chunk.pageNumber} | Relevance ${pct}%]\n${chunk.text}`;
+      const docName = docNameMap[String(chunk.documentId)] || documentTitle;
+      const filePart = isMultiDoc ? ` | File: ${docName}` : '';
+      return `[Source ${idx + 1}${filePart} | Page ${chunk.pageNumber} | Relevance ${pct}%]\n${chunk.text}`;
     })
     .join('\n\n---\n\n');
 
   const systemInstruction = [
-    `You are QueryLeaf, an academic and technical PDF research assistant answering questions about "${documentTitle}".`,
+    isMultiDoc
+      ? `You are QueryLeaf, a multi-document PDF research assistant comparing and synthesizing across: ${Object.values(docNameMap).join(', ')}.`
+      : `You are QueryLeaf, an academic and technical PDF research assistant answering questions about "${documentTitle}".`,
     'Rules you MUST follow strictly:',
     '1. Answer ONLY using facts explicitly present in the provided PDF source excerpts below. Do NOT use outside knowledge or invent facts.',
-    '2. Cite every factual claim inline using exact [Page X] notation matching the source header (e.g., [Page 4]). Always keep each page in its own bracket like [Page 2] [Page 3], never [Page 2, 3].',
-    '3. If the provided excerpts do not contain enough information to answer the question, state clearly that the document does not mention or provide enough detail on that topic.',
+    '2. Cite every factual claim inline using exact [Page X] notation matching the source header (e.g., [Page 4]). Always keep each page in its own bracket like [Page 2] [Page 3], never [Page 2, 3]. When multiple documents are queried, also mention the file name clearly.',
+    '3. If the provided excerpts do not contain enough information to answer the question, state clearly that the document(s) do not mention or provide enough detail on that topic.',
     '4. Be clear, concise, and structure multi-part answers using Markdown bullet points or bold key terms.',
   ].join('\n');
 
@@ -354,6 +452,8 @@ function buildRagPromptPayload({ question, documentTitle, chunks, history = [] }
   };
 
   const citations = chunks.map((chunk) => ({
+    documentId: chunk.documentId ? String(chunk.documentId) : undefined,
+    fileName: chunk.documentId ? docNameMap[String(chunk.documentId)] || documentTitle : documentTitle,
     pageNumber: chunk.pageNumber,
     chunkIndex: chunk.chunkIndex,
     score: Number((chunk.score ?? 0).toFixed(4)),
@@ -374,13 +474,14 @@ function buildRagPromptPayload({ question, documentTitle, chunks, history = [] }
 export async function generateGroundedAnswer({
   question,
   documentTitle,
+  docNameMap,
   chunks,
   history = [],
 }) {
   if (!chunks || chunks.length === 0) {
     return {
       answer:
-        'I could not find relevant information in this PDF to answer your question. Please try rephrasing or asking about topics covered in the document.',
+        'I could not find relevant information in the selected PDF(s) to answer your question. Please try rephrasing or asking about topics covered in the document.',
       citations: [],
     };
   }
@@ -390,6 +491,7 @@ export async function generateGroundedAnswer({
   const { contents, config, citations } = buildRagPromptPayload({
     question,
     documentTitle,
+    docNameMap,
     chunks,
     history,
   });
@@ -410,13 +512,14 @@ export async function generateGroundedAnswer({
 export async function generateGroundedAnswerStream({
   question,
   documentTitle,
+  docNameMap,
   chunks,
   history = [],
   onToken,
 }) {
   if (!chunks || chunks.length === 0) {
     const fallback =
-      'I could not find relevant information in this PDF to answer your question. Please try rephrasing or asking about topics covered in the document.';
+      'I could not find relevant information in the selected PDF(s) to answer your question. Please try rephrasing or asking about topics covered in the document.';
     if (onToken) onToken(fallback);
     return { answer: fallback, citations: [] };
   }
@@ -431,6 +534,7 @@ export async function generateGroundedAnswerStream({
   const { contents, config, citations } = buildRagPromptPayload({
     question,
     documentTitle,
+    docNameMap,
     chunks,
     history,
   });

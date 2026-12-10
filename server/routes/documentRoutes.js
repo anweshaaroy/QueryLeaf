@@ -6,8 +6,16 @@ import Document from '../models/Document.js';
 import Chunk from '../models/Chunk.js';
 import Conversation from '../models/Conversation.js';
 import StudyArtifact from '../models/StudyArtifact.js';
-import { extractPagesFromPdf, chunkPages, PdfProcessingError } from '../utils/pdfProcessor.js';
-import { generateEmbeddings } from '../utils/geminiService.js';
+import {
+  extractPagesFromPdf,
+  chunkPages,
+  inferFolderTagFromFilename,
+  PdfProcessingError,
+} from '../utils/pdfProcessor.js';
+import {
+  generateEmbeddings,
+  extractPdfPagesWithGeminiOcr,
+} from '../utils/geminiService.js';
 import {
   getGuestExpiryDate,
   getPortalLimits,
@@ -34,9 +42,16 @@ const upload = multer({
   },
 });
 
+function sanitizeFolderTag(tag, fallbackFileName) {
+  if (typeof tag === 'string' && tag.trim().length > 0) {
+    return tag.trim().slice(0, 32);
+  }
+  return inferFolderTagFromFilename(fallbackFileName);
+}
+
 /**
  * POST /api/documents/upload
- * Deduplicate via SHA-256 -> enforce owner quota -> extract -> chunk -> 768-d embed -> store
+ * Deduplicate -> quota check -> extract (w/ Gemini OCR fallback for scanned PDFs) -> chunk -> embed -> store
  */
 router.post('/upload', upload.single('pdf'), async (req, res, next) => {
   if (!req.file) {
@@ -56,7 +71,6 @@ router.post('/upload', upload.single('pdf'), async (req, res, next) => {
   try {
     const fileHash = crypto.createHash('sha256').update(req.file.buffer).digest('hex');
 
-    // 1. Deduplication check: return existing ready document without wasting embeddings
     const existingDuplicate = await Document.findOne({
       ownerKey,
       fileHash,
@@ -74,7 +88,6 @@ router.post('/upload', upload.single('pdf'), async (req, res, next) => {
       });
     }
 
-    // 2. Owner storage quota check
     const activeCount = await Document.countDocuments({
       ownerKey,
       status: { $in: ['processing', 'ready'] },
@@ -91,6 +104,7 @@ router.post('/upload', upload.single('pdf'), async (req, res, next) => {
     }
 
     const expiresAt = getGuestExpiryDate(isAuthenticated);
+    const folderTag = sanitizeFolderTag(req.body?.folderTag, req.file.originalname);
 
     docRecord = await Document.create({
       ownerKey,
@@ -98,11 +112,20 @@ router.post('/upload', upload.single('pdf'), async (req, res, next) => {
       fileHash,
       fileSize: req.file.size,
       mimeType: req.file.mimetype || 'application/pdf',
+      folderTag,
       status: 'processing',
       expiresAt,
     });
 
-    const { pageCount, pages, previewText } = await extractPagesFromPdf(req.file.buffer);
+    let extracted = await extractPagesFromPdf(req.file.buffer);
+    let ocrApplied = false;
+
+    if (extracted.needsOcr) {
+      extracted = await extractPdfPagesWithGeminiOcr(req.file.buffer, extracted.pageCount);
+      ocrApplied = true;
+    }
+
+    const { pageCount, pages, previewText } = extracted;
     const chunks = chunkPages(pages);
 
     if (chunks.length === 0) {
@@ -134,6 +157,7 @@ router.post('/upload', upload.single('pdf'), async (req, res, next) => {
     docRecord.pageCount = pageCount;
     docRecord.chunkCount = chunkDocs.length;
     docRecord.previewText = previewText;
+    docRecord.ocrApplied = ocrApplied;
     docRecord.status = 'ready';
     await docRecord.save();
 
@@ -180,6 +204,96 @@ router.get('/', async (req, res, next) => {
       count: documents.length,
       documents,
       quota,
+    });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+/**
+ * PATCH /api/documents/:id/tag
+ * Updates the course/folder tag for an owned PDF
+ */
+router.patch('/:id/tag', async (req, res, next) => {
+  try {
+    const { id } = req.params;
+    const { ownerKey } = req.identity;
+    const rawTag = req.body?.folderTag;
+
+    if (!mongoose.isValidObjectId(id)) {
+      return res.status(400).json({
+        success: false,
+        error: { code: 'INVALID_DOCUMENT_ID', message: 'Invalid document ID format.' },
+      });
+    }
+
+    const cleanTag = typeof rawTag === 'string' && rawTag.trim() ? rawTag.trim().slice(0, 32) : 'General';
+
+    const updated = await Document.findOneAndUpdate(
+      { _id: id, ownerKey },
+      { $set: { folderTag: cleanTag } },
+      { new: true }
+    ).lean();
+
+    if (!updated) {
+      return res.status(404).json({
+        success: false,
+        error: { code: 'DOCUMENT_NOT_FOUND', message: 'Document not found.' },
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      document: updated,
+    });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+/**
+ * GET /api/documents/:id/page/:pageNumber
+ * Reconstructs page text from indexed chunks for the Split-Screen Page Viewer
+ */
+router.get('/:id/page/:pageNumber', async (req, res, next) => {
+  try {
+    const { id, pageNumber } = req.params;
+    const { ownerKey } = req.identity;
+
+    if (!mongoose.isValidObjectId(id)) {
+      return res.status(400).json({
+        success: false,
+        error: { code: 'INVALID_DOCUMENT_ID', message: 'Invalid document ID format.' },
+      });
+    }
+
+    const doc = await Document.findOne({ _id: id, ownerKey, status: 'ready' }).lean();
+    if (!doc) {
+      return res.status(404).json({
+        success: false,
+        error: { code: 'DOCUMENT_NOT_FOUND', message: 'Document not found.' },
+      });
+    }
+
+    const pageNum = Math.min(Math.max(1, Number(pageNumber) || 1), Math.max(1, doc.pageCount || 1));
+
+    const chunks = await Chunk.find({
+      documentId: id,
+      ownerKey,
+      pageNumber: pageNum,
+    })
+      .sort({ chunkIndex: 1 })
+      .select('text chunkIndex')
+      .lean();
+
+    return res.status(200).json({
+      success: true,
+      documentId: id,
+      fileName: doc.fileName,
+      pageNumber: pageNum,
+      pageCount: doc.pageCount,
+      ocrApplied: Boolean(doc.ocrApplied),
+      chunks,
     });
   } catch (err) {
     return next(err);

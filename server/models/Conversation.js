@@ -2,6 +2,8 @@ import mongoose from 'mongoose';
 
 const citationSubSchema = new mongoose.Schema(
   {
+    documentId: { type: mongoose.Schema.Types.ObjectId },
+    fileName: { type: String },
     pageNumber: { type: Number, required: true },
     chunkIndex: { type: Number },
     score: { type: Number },

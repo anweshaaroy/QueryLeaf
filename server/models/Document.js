@@ -51,6 +51,16 @@ const documentSchema = new mongoose.Schema(
       type: String,
       default: '',
     },
+    folderTag: {
+      type: String,
+      trim: true,
+      maxlength: 32,
+      default: 'General',
+    },
+    ocrApplied: {
+      type: Boolean,
+      default: false,
+    },
     expiresAt: {
       type: Date,
       default: null,
@@ -62,6 +72,7 @@ const documentSchema = new mongoose.Schema(
 );
 
 documentSchema.index({ ownerKey: 1, createdAt: -1 });
+documentSchema.index({ ownerKey: 1, folderTag: 1 });
 documentSchema.index({ status: 1 });
 documentSchema.index(
   { ownerKey: 1, fileHash: 1 },
