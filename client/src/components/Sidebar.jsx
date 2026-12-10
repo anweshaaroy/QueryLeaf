@@ -451,50 +451,49 @@ export default function Sidebar({
           </div>
         </div>
 
-        {/* Study Tools Quick Launchers */}
-        <div className="border-t border-slate-800/80 bg-slate-900/95 p-3.5">
-          <p className="mb-2.5 text-xs font-semibold tracking-wider text-slate-400 uppercase">
-            AI Study Tools
-          </p>
-          <div className="grid grid-cols-3 gap-2">
-            <button
-              type="button"
-              disabled={!activeDoc || multiSelectMode}
-              onClick={() => {
-                onOpenStudyTools('summary');
-                onCloseMobile?.();
-              }}
-              className="flex flex-col items-center gap-1.5 rounded-lg border border-slate-800 bg-slate-950/60 px-2 py-2.5 text-xs font-medium text-slate-300 transition hover:border-emerald-500/40 hover:bg-emerald-500/10 hover:text-emerald-300 disabled:cursor-not-allowed disabled:opacity-40"
-            >
-              <BookOpen className="h-4 w-4 text-emerald-400" />
-              Summary
-            </button>
-            <button
-              type="button"
-              disabled={!activeDoc || multiSelectMode}
-              onClick={() => {
-                onOpenStudyTools('flashcards');
-                onCloseMobile?.();
-              }}
-              className="flex flex-col items-center gap-1.5 rounded-lg border border-slate-800 bg-slate-950/60 px-2 py-2.5 text-xs font-medium text-slate-300 transition hover:border-emerald-500/40 hover:bg-emerald-500/10 hover:text-emerald-300 disabled:cursor-not-allowed disabled:opacity-40"
-            >
-              <Layers className="h-4 w-4 text-emerald-400" />
-              Flashcards
-            </button>
-            <button
-              type="button"
-              disabled={!activeDoc || multiSelectMode}
-              onClick={() => {
-                onOpenStudyTools('quiz');
-                onCloseMobile?.();
-              }}
-              className="flex flex-col items-center gap-1.5 rounded-lg border border-slate-800 bg-slate-950/60 px-2 py-2.5 text-xs font-medium text-slate-300 transition hover:border-emerald-500/40 hover:bg-emerald-500/10 hover:text-emerald-300 disabled:cursor-not-allowed disabled:opacity-40"
-            >
-              <HelpCircle className="h-4 w-4 text-emerald-400" />
-              Quiz
-            </button>
+        {/* Study Tools Quick Launchers — shown once a document is active */}
+        {activeDoc && !multiSelectMode && (
+          <div className="border-t border-slate-800/80 bg-slate-900/95 p-3.5">
+            <p className="mb-2.5 text-xs font-semibold tracking-wider text-slate-400 uppercase">
+              AI Study Tools
+            </p>
+            <div className="grid grid-cols-3 gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  onOpenStudyTools('summary');
+                  onCloseMobile?.();
+                }}
+                className="flex flex-col items-center gap-1.5 rounded-lg border border-slate-800 bg-slate-950/60 px-2 py-2.5 text-xs font-medium text-slate-300 transition hover:border-emerald-500/40 hover:bg-emerald-500/10 hover:text-emerald-300"
+              >
+                <BookOpen className="h-4 w-4 text-emerald-400" />
+                Summary
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  onOpenStudyTools('flashcards');
+                  onCloseMobile?.();
+                }}
+                className="flex flex-col items-center gap-1.5 rounded-lg border border-slate-800 bg-slate-950/60 px-2 py-2.5 text-xs font-medium text-slate-300 transition hover:border-emerald-500/40 hover:bg-emerald-500/10 hover:text-emerald-300"
+              >
+                <Layers className="h-4 w-4 text-emerald-400" />
+                Flashcards
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  onOpenStudyTools('quiz');
+                  onCloseMobile?.();
+                }}
+                className="flex flex-col items-center gap-1.5 rounded-lg border border-slate-800 bg-slate-950/60 px-2 py-2.5 text-xs font-medium text-slate-300 transition hover:border-emerald-500/40 hover:bg-emerald-500/10 hover:text-emerald-300"
+              >
+                <HelpCircle className="h-4 w-4 text-emerald-400" />
+                Quiz
+              </button>
+            </div>
           </div>
-        </div>
+        )}
 
         {/* Account / Guest Footer */}
         <div className="border-t border-slate-800/80 bg-slate-950/60 px-4 py-3">

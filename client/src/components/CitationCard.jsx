@@ -32,17 +32,17 @@ export default function CitationCard({
           onClick={() => setExpanded((prev) => !prev)}
           className="flex min-w-0 flex-1 items-center gap-2 text-left"
         >
-          <span className="inline-flex shrink-0 items-center gap-1 rounded-md bg-emerald-500/15 px-2 py-0.5 font-mono text-[11px] font-medium text-emerald-300 ring-1 ring-emerald-500/25">
+          <span className="inline-flex shrink-0 items-center gap-1 rounded-md bg-emerald-500/15 px-2 py-0.5 font-mono text-xs font-medium text-emerald-300 ring-1 ring-emerald-500/25">
             <FileSearch className="h-3 w-3" />
             Page {citation.pageNumber}
           </span>
           {showFileName && citation.fileName && (
-            <span className="truncate text-[10px] font-medium text-slate-300" title={citation.fileName}>
+            <span className="truncate text-xs font-medium text-slate-300" title={citation.fileName}>
               {citation.fileName}
             </span>
           )}
           {matchPercent !== null && (
-            <span className="shrink-0 font-mono text-[10px] text-slate-400">
+            <span className="shrink-0 font-mono text-xs text-slate-400">
               {matchPercent}%
             </span>
           )}

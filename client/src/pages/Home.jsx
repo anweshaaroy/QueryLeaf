@@ -143,6 +143,28 @@ export default function Home() {
   }, [multiSelectMode, activeDocId, loadedHistoryIds]);
 
   const handleUpload = async (file) => {
+    if (!file) return;
+    const isPdfMime = file.type === 'application/pdf';
+    const isPdfExt = file.name.toLowerCase().endsWith('.pdf');
+    if (!isPdfMime && !isPdfExt) {
+      const msg = 'Only PDF files (.pdf) are supported.';
+      setUploadState((prev) => ({ ...prev, error: msg }));
+      showToast('error', msg);
+      return;
+    }
+    if (file.size === 0) {
+      const msg = 'Selected PDF file is empty.';
+      setUploadState((prev) => ({ ...prev, error: msg }));
+      showToast('error', msg);
+      return;
+    }
+    if (file.size > 15 * 1024 * 1024) {
+      const msg = 'File exceeds the 15 MB upload limit.';
+      setUploadState((prev) => ({ ...prev, error: msg }));
+      showToast('error', msg);
+      return;
+    }
+
     setUploadState({
       uploading: true,
       indexing: false,
@@ -503,10 +525,13 @@ export default function Home() {
       <ChatWindow
         activeDoc={activeDoc}
         selectedDocs={selectedDocs}
+        documentsCount={documents.length}
         multiSelectMode={multiSelectMode}
         messages={activeMessages}
         isAsking={isAsking}
         isLoadingHistory={isLoadingHistory}
+        uploadState={uploadState}
+        onUpload={handleUpload}
         onSendMessage={handleSendMessage}
         onClearChat={handleClearChat}
         onOpenStudyTools={handleOpenStudyTools}

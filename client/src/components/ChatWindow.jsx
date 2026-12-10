@@ -20,6 +20,7 @@ import {
   FileUp,
   BookOpenCheck,
   ExternalLink,
+  UploadCloud,
 } from 'lucide-react';
 import CitationCard from './CitationCard.jsx';
 import { exportChatAsMarkdown } from '../utils/exportUtils.js';
@@ -43,10 +44,13 @@ function linkifyPageCitations(markdownText = '') {
 export default function ChatWindow({
   activeDoc,
   selectedDocs = [],
+  documentsCount = 0,
   multiSelectMode = false,
   messages,
   isAsking,
   isLoadingHistory,
+  uploadState,
+  onUpload,
   onSendMessage,
   onClearChat,
   onOpenStudyTools,
@@ -59,6 +63,16 @@ export default function ChatWindow({
   const [copiedMsgKey, setCopiedMsgKey] = useState(null);
   const messagesEndRef = useRef(null);
   const textareaRef = useRef(null);
+  const welcomeUploadRef = useRef(null);
+
+  const isUploadBusy = Boolean(uploadState?.uploading || uploadState?.indexing);
+  const handleWelcomeFileChange = (event) => {
+    const file = event.target.files?.[0];
+    if (file && onUpload) {
+      onUpload(file);
+    }
+    event.target.value = '';
+  };
 
   const hasTargetDocs = multiSelectMode ? selectedDocs.length > 0 : Boolean(activeDoc);
   const headerTitle = multiSelectMode
@@ -121,7 +135,7 @@ export default function ChatWindow({
   return (
     <main className="flex min-w-0 flex-1 flex-col bg-slate-950 bg-[radial-gradient(ellipse_at_top,rgba(16,185,129,0.06),transparent_60%)]">
       {/* Top Context Bar */}
-      <header className="flex flex-wrap items-center justify-between gap-2.5 border-b border-slate-800/80 bg-slate-900/70 px-4 py-3 backdrop-blur-md">
+      <header className="flex flex-wrap items-center justify-between gap-2.5 border-b border-slate-800/80 bg-slate-900/70 px-4 py-3 backdrop-blur-md sm:px-6">
         <div className="flex min-w-0 flex-1 items-center gap-2.5">
           <button
             type="button"
@@ -147,16 +161,24 @@ export default function ChatWindow({
               </p>
             </div>
           ) : (
-            <div className="flex min-w-0 items-center gap-2">
+            <div className="flex min-w-0 flex-1 items-center justify-between gap-3">
               {multiSelectMode ? (
-                <>
+                <div className="flex min-w-0 items-center gap-2">
                   <Sparkles className="h-4 w-4 shrink-0 text-emerald-400" />
                   <span className="truncate text-sm font-medium text-slate-300">
                     Select 1–5 PDFs from the sidebar to compare
                   </span>
-                </>
+                </div>
               ) : (
-                <span className="truncate text-sm font-medium text-slate-400">Workspace</span>
+                <>
+                  <span className="truncate text-sm font-semibold text-slate-200">Workspace</span>
+                  <span className="inline-flex shrink-0 items-center gap-2 rounded-full border border-slate-800 bg-slate-950/70 px-3 py-1 text-xs font-medium text-slate-300">
+                    <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+                    {documentsCount === 0
+                      ? 'Ready · 0 PDFs'
+                      : `${documentsCount} PDF${documentsCount === 1 ? '' : 's'} Saved`}
+                  </span>
+                </>
               )}
             </div>
           )}
@@ -233,10 +255,10 @@ export default function ChatWindow({
       </header>
 
       {backendOffline && (
-        <div className="flex items-center gap-2 border-b border-amber-500/20 bg-amber-500/10 px-4 py-2 text-xs text-amber-200">
+        <div className="flex items-center gap-2 border-b border-amber-500/20 bg-amber-500/10 px-4 py-2 text-xs text-amber-200 sm:px-6">
           <AlertTriangle className="h-4 w-4 shrink-0 text-amber-400" />
           <span>
-            Backend server (<code className="font-mono">localhost:5000</code>) is offline. Start the Express server to upload PDFs and run Vector Search.
+            Unable to reach the QueryLeaf server. If the workspace was idle, it may take ~30 seconds to wake up — please retry shortly.
           </span>
         </div>
       )}
@@ -286,6 +308,43 @@ export default function ChatWindow({
                   </p>
                 </div>
               </div>
+
+              {!multiSelectMode && onUpload && (
+                <div className="mt-7 flex flex-col items-center gap-2">
+                  <input
+                    ref={welcomeUploadRef}
+                    type="file"
+                    accept="application/pdf,.pdf"
+                    onChange={handleWelcomeFileChange}
+                    disabled={isUploadBusy}
+                    className="hidden"
+                    aria-label="Upload PDF document"
+                  />
+                  <button
+                    type="button"
+                    disabled={isUploadBusy}
+                    onClick={() => welcomeUploadRef.current?.click()}
+                    className="inline-flex items-center gap-2 rounded-xl bg-emerald-500 px-5 py-2.5 text-sm font-semibold text-slate-950 shadow-lg shadow-emerald-500/20 transition hover:bg-emerald-400 disabled:cursor-not-allowed disabled:opacity-70"
+                  >
+                    {isUploadBusy ? (
+                      <>
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                        {uploadState?.indexing
+                          ? 'Analyzing pages for AI search...'
+                          : `Uploading PDF... ${uploadState?.progress ?? 0}%`}
+                      </>
+                    ) : (
+                      <>
+                        <UploadCloud className="h-4 w-4" />
+                        {documentsCount > 0 ? 'Upload Another PDF' : 'Upload Your First PDF'}
+                      </>
+                    )}
+                  </button>
+                  <span className="text-xs text-slate-500">
+                    Supports standard &amp; scanned PDFs · Max 15 MB
+                  </span>
+                </div>
+              )}
             </div>
           ) : isLoadingHistory ? (
             <div className="my-auto flex items-center justify-center gap-2.5 py-16 text-xs text-slate-400">
@@ -524,8 +583,8 @@ export default function ChatWindow({
           </form>
         </div>
       ) : (
-        <footer className="border-t border-slate-800/80 bg-slate-900/50 px-5 py-3.5 backdrop-blur-md sm:px-6">
-          <div className="mx-auto flex max-w-5xl flex-col gap-1.5 text-xs">
+        <footer className="border-t border-slate-800/80 bg-slate-900/50 px-4 py-3.5 backdrop-blur-md sm:px-6">
+          <div className="flex w-full flex-col gap-1.5 text-xs">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2 text-slate-400">
                 <span className="inline-flex h-5 w-5 items-center justify-center rounded-md bg-emerald-500/15 text-emerald-400 ring-1 ring-emerald-500/30">
