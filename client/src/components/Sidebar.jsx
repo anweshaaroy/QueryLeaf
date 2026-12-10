@@ -118,15 +118,15 @@ export default function Sidebar({
       >
         {/* Brand Header */}
         <div className="flex items-center justify-between border-b border-slate-800/80 px-4 py-4">
-          <div className="flex items-center gap-2.5">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-400 ring-1 ring-emerald-500/30">
+          <div className="flex items-center gap-3">
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-400 ring-1 ring-emerald-500/30">
               <Leaf className="h-5 w-5" />
             </div>
             <div>
-              <h1 className="text-base font-bold tracking-tight text-slate-100">
+              <h1 className="text-lg font-bold tracking-tight text-slate-100">
                 Query<span className="text-emerald-400">Leaf</span>
               </h1>
-              <p className="text-[11px] text-slate-400">AI Research Workspace</p>
+              <p className="text-xs text-slate-400">AI Research Workspace</p>
             </div>
           </div>
 
@@ -152,7 +152,7 @@ export default function Sidebar({
         {/* Document Library + Quota + Tags */}
         <div className="flex min-h-0 flex-1 flex-col">
           <div className="flex items-center justify-between px-4 pt-3.5 pb-1.5">
-            <span className="text-[11px] font-semibold tracking-wider text-slate-400 uppercase">
+            <span className="text-xs font-semibold tracking-wider text-slate-400 uppercase">
               PDF Library ({documents.length}
               {quota ? `/${quota.docsLimit}` : ''})
             </span>
@@ -161,7 +161,7 @@ export default function Sidebar({
                 <button
                   type="button"
                   onClick={onToggleMultiMode}
-                  className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[10px] font-semibold transition ${
+                  className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-semibold transition ${
                     multiSelectMode
                       ? 'bg-emerald-500/20 text-emerald-300 ring-1 ring-emerald-500/40'
                       : 'bg-slate-800 text-slate-400 hover:text-slate-200'
@@ -191,7 +191,7 @@ export default function Sidebar({
                   style={{ width: `${docsPercent}%` }}
                 />
               </div>
-              <div className="flex items-center justify-between font-mono text-[11px] text-slate-400">
+              <div className="flex items-center justify-between font-mono text-xs text-slate-400">
                 <span>
                   Q&A: <strong className="text-slate-200">{quota.questionsToday}</strong>/{quota.dailyLimit}
                 </span>
@@ -210,7 +210,7 @@ export default function Sidebar({
                   key={tag}
                   type="button"
                   onClick={() => setActiveTagFilter(tag)}
-                  className={`shrink-0 rounded-full px-2.5 py-0.5 text-[10px] font-semibold transition ${
+                  className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-medium transition ${
                     activeTagFilter === tag
                       ? 'bg-emerald-500/20 text-emerald-300 ring-1 ring-emerald-500/40'
                       : 'bg-slate-800/70 text-slate-400 hover:text-slate-200'
@@ -231,7 +231,7 @@ export default function Sidebar({
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="Search PDFs..."
-                  className="w-full rounded-lg border border-slate-800 bg-slate-950/70 py-1.5 pr-7 pl-8 text-xs text-slate-200 placeholder-slate-500 focus:border-emerald-500/50 focus:outline-none"
+                  className="w-full rounded-lg border border-slate-800 bg-slate-950/70 py-2 pr-7 pl-8 text-[13px] text-slate-200 placeholder-slate-500 focus:border-emerald-500/50 focus:outline-none"
                 />
                 {searchQuery && (
                   <button
@@ -259,9 +259,9 @@ export default function Sidebar({
               </div>
             ) : documents.length === 0 ? (
               <div className="mt-4 rounded-xl border border-slate-800/80 bg-slate-950/40 p-4 text-center">
-                <FileText className="mx-auto h-7 w-7 text-slate-600" />
-                <p className="mt-2 text-xs font-medium text-slate-300">No PDFs yet</p>
-                <p className="mt-1 text-[11px] text-slate-500">Upload a PDF above to get started</p>
+                <FileText className="mx-auto h-8 w-8 text-slate-600" />
+                <p className="mt-2.5 text-sm font-semibold text-slate-300">No PDFs yet</p>
+                <p className="mt-1 text-xs text-slate-500">Upload a PDF above to get started</p>
               </div>
             ) : filteredDocuments.length === 0 ? (
               <p className="py-6 text-center text-xs text-slate-500">
@@ -325,14 +325,14 @@ export default function Sidebar({
 
                     <div className="min-w-0 flex-1">
                       <p
-                        className={`truncate text-[13px] font-semibold ${
+                        className={`truncate text-sm font-semibold ${
                           isActive ? 'text-emerald-200' : 'text-slate-200'
                         }`}
                         title={doc.fileName}
                       >
                         {doc.fileName}
                       </p>
-                      <div className="mt-1 flex flex-wrap items-center gap-1.5 font-mono text-[11px] text-slate-400">
+                      <div className="mt-1 flex flex-wrap items-center gap-1.5 font-mono text-xs text-slate-400">
                         <span>{doc.pageCount || 0}p</span>
                         <span>·</span>
                         <span>{doc.chunkCount || 0} chunks</span>
@@ -356,7 +356,7 @@ export default function Sidebar({
                               maxLength={32}
                               value={tagDraft}
                               onChange={(e) => setTagDraft(e.target.value)}
-                              className="w-24 rounded border border-emerald-500/50 bg-slate-950 px-1.5 py-0.5 text-[10px] text-slate-100 focus:outline-none"
+                              className="w-28 rounded border border-emerald-500/50 bg-slate-950 px-2 py-0.5 text-xs text-slate-100 focus:outline-none"
                               placeholder="e.g. CS527"
                             />
                             <button
@@ -382,16 +382,16 @@ export default function Sidebar({
                               setEditingTagId(doc._id);
                               setTagDraft(docTag);
                             }}
-                            className="inline-flex items-center gap-1 rounded bg-slate-800/80 px-1.5 py-0.5 text-[10px] font-medium text-slate-300 hover:bg-slate-700 hover:text-emerald-300"
+                            className="inline-flex items-center gap-1 rounded bg-slate-800/80 px-2 py-0.5 text-[11px] font-medium text-slate-300 hover:bg-slate-700 hover:text-emerald-300"
                             title="Click to change course/folder tag"
                           >
-                            <Tag className="h-2.5 w-2.5 text-emerald-400" />
+                            <Tag className="h-3 w-3 text-emerald-400" />
                             {docTag}
                           </button>
                         )}
 
                         {doc.ocrApplied && (
-                          <span className="inline-flex items-center gap-0.5 rounded bg-emerald-500/15 px-1.5 py-0.5 font-mono text-[9px] text-emerald-300">
+                          <span className="inline-flex items-center gap-0.5 rounded bg-emerald-500/15 px-1.5 py-0.5 font-mono text-[11px] text-emerald-300">
                             <Sparkles className="h-2.5 w-2.5" />
                             OCR
                           </span>
@@ -453,7 +453,7 @@ export default function Sidebar({
 
         {/* Study Tools Quick Launchers */}
         <div className="border-t border-slate-800/80 bg-slate-900/95 p-3.5">
-          <p className="mb-2 text-[11px] font-semibold tracking-wider text-slate-400 uppercase">
+          <p className="mb-2.5 text-xs font-semibold tracking-wider text-slate-400 uppercase">
             AI Study Tools
           </p>
           <div className="grid grid-cols-3 gap-2">
@@ -464,9 +464,9 @@ export default function Sidebar({
                 onOpenStudyTools('summary');
                 onCloseMobile?.();
               }}
-              className="flex flex-col items-center gap-1 rounded-lg border border-slate-800 bg-slate-950/60 px-2 py-2 text-[11px] font-medium text-slate-300 transition hover:border-emerald-500/40 hover:bg-emerald-500/10 hover:text-emerald-300 disabled:cursor-not-allowed disabled:opacity-40"
+              className="flex flex-col items-center gap-1.5 rounded-lg border border-slate-800 bg-slate-950/60 px-2 py-2.5 text-xs font-medium text-slate-300 transition hover:border-emerald-500/40 hover:bg-emerald-500/10 hover:text-emerald-300 disabled:cursor-not-allowed disabled:opacity-40"
             >
-              <BookOpen className="h-3.5 w-3.5 text-emerald-400" />
+              <BookOpen className="h-4 w-4 text-emerald-400" />
               Summary
             </button>
             <button
@@ -476,9 +476,9 @@ export default function Sidebar({
                 onOpenStudyTools('flashcards');
                 onCloseMobile?.();
               }}
-              className="flex flex-col items-center gap-1 rounded-lg border border-slate-800 bg-slate-950/60 px-2 py-2 text-[11px] font-medium text-slate-300 transition hover:border-emerald-500/40 hover:bg-emerald-500/10 hover:text-emerald-300 disabled:cursor-not-allowed disabled:opacity-40"
+              className="flex flex-col items-center gap-1.5 rounded-lg border border-slate-800 bg-slate-950/60 px-2 py-2.5 text-xs font-medium text-slate-300 transition hover:border-emerald-500/40 hover:bg-emerald-500/10 hover:text-emerald-300 disabled:cursor-not-allowed disabled:opacity-40"
             >
-              <Layers className="h-3.5 w-3.5 text-emerald-400" />
+              <Layers className="h-4 w-4 text-emerald-400" />
               Flashcards
             </button>
             <button
@@ -488,9 +488,9 @@ export default function Sidebar({
                 onOpenStudyTools('quiz');
                 onCloseMobile?.();
               }}
-              className="flex flex-col items-center gap-1 rounded-lg border border-slate-800 bg-slate-950/60 px-2 py-2 text-[11px] font-medium text-slate-300 transition hover:border-emerald-500/40 hover:bg-emerald-500/10 hover:text-emerald-300 disabled:cursor-not-allowed disabled:opacity-40"
+              className="flex flex-col items-center gap-1.5 rounded-lg border border-slate-800 bg-slate-950/60 px-2 py-2.5 text-xs font-medium text-slate-300 transition hover:border-emerald-500/40 hover:bg-emerald-500/10 hover:text-emerald-300 disabled:cursor-not-allowed disabled:opacity-40"
             >
-              <HelpCircle className="h-3.5 w-3.5 text-emerald-400" />
+              <HelpCircle className="h-4 w-4 text-emerald-400" />
               Quiz
             </button>
           </div>
@@ -501,23 +501,23 @@ export default function Sidebar({
           {authState?.isAuthenticated && authState?.user ? (
             <div className="flex items-center justify-between gap-2">
               <div className="flex min-w-0 items-center gap-2.5">
-                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-emerald-500/20 text-emerald-400">
+                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-emerald-500/20 text-emerald-400">
                   <UserCheck className="h-4 w-4" />
                 </div>
                 <div className="min-w-0">
-                  <p className="truncate text-xs font-semibold text-slate-100">
+                  <p className="truncate text-sm font-semibold text-slate-100">
                     {authState.user.name}
                   </p>
-                  <p className="truncate text-[10px] text-slate-400">{authState.user.email}</p>
+                  <p className="truncate text-xs text-slate-400">{authState.user.email}</p>
                 </div>
               </div>
               <button
                 type="button"
                 onClick={onLogout}
-                className="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-800 px-2.5 py-1.5 text-[11px] font-medium text-slate-300 hover:border-rose-500/40 hover:text-rose-300"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-2.5 py-1.5 text-xs font-medium text-slate-300 hover:border-rose-500/40 hover:text-rose-300"
                 title="Sign out"
               >
-                <LogOut className="h-3 w-3" />
+                <LogOut className="h-3.5 w-3.5" />
                 Sign Out
               </button>
             </div>
@@ -528,9 +528,9 @@ export default function Sidebar({
                 onOpenAuth();
                 onCloseMobile?.();
               }}
-              className="flex w-full items-center justify-center gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs font-semibold text-emerald-300 transition hover:bg-emerald-500/20"
+              className="flex w-full items-center justify-center gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3 py-2.5 text-sm font-semibold text-emerald-300 transition hover:bg-emerald-500/20"
             >
-              <LogIn className="h-3.5 w-3.5" />
+              <LogIn className="h-4 w-4" />
               Sign In
             </button>
           )}

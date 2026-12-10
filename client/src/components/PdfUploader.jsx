@@ -101,12 +101,12 @@ export default function PdfUploader({ onUpload, uploadState, onClearError }) {
             <div className="flex items-center gap-2.5">
               <Loader2 className="h-5 w-5 shrink-0 animate-spin text-emerald-400" />
               <div className="min-w-0 flex-1">
-                <p className="truncate text-xs font-medium text-emerald-300">
+                <p className="truncate text-[13px] font-medium text-emerald-300">
                   {uploadState.indexing
                     ? 'Analyzing pages for AI search...'
                     : `Uploading PDF... ${uploadState.progress}%`}
                 </p>
-                <p className="truncate text-[11px] text-slate-400">
+                <p className="truncate text-xs text-slate-400">
                   {uploadState.fileName || 'Processing document'}
                 </p>
               </div>
@@ -122,15 +122,15 @@ export default function PdfUploader({ onUpload, uploadState, onClearError }) {
           </div>
         ) : (
           <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-emerald-500/10 text-emerald-400 ring-1 ring-emerald-500/20 transition-colors group-hover:bg-emerald-500/20">
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-emerald-500/10 text-emerald-400 ring-1 ring-emerald-500/20 transition-colors group-hover:bg-emerald-500/20">
               {isDragging ? <FileUp className="h-5 w-5" /> : <UploadCloud className="h-5 w-5" />}
             </div>
             <div className="min-w-0">
-              <p className="text-xs font-semibold text-slate-200 group-hover:text-emerald-300">
+              <p className="text-sm font-semibold text-slate-200 group-hover:text-emerald-300">
                 {isDragging ? 'Drop PDF to index' : 'Upload PDF Document'}
               </p>
-              <p className="mt-0.5 text-[11px] text-slate-400">
-                Drag & drop or click · Max 15 MB
+              <p className="mt-0.5 text-xs text-slate-400">
+                Drag &amp; drop · Max 15 MB
               </p>
             </div>
           </div>
