@@ -182,15 +182,15 @@ export default function AuthModal({
       aria-modal="true"
       aria-label="Account Authentication"
     >
-      <div className="w-full max-w-md overflow-hidden rounded-2xl border border-slate-800 bg-slate-900 shadow-2xl">
+      <div className="w-full max-w-lg overflow-hidden rounded-2xl border border-slate-800 bg-slate-900 shadow-2xl">
         {/* Header */}
-        <div className="flex items-center justify-between border-b border-slate-800 px-6 py-4">
-          <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-400 ring-1 ring-emerald-500/30">
+        <div className="flex items-center justify-between border-b border-slate-800 px-7 pt-6 pb-6">
+          <div className="flex items-center gap-3.5">
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-400 ring-1 ring-emerald-500/30">
               <Leaf className="h-5 w-5" />
             </div>
             <div>
-              <h3 className="text-xl font-bold tracking-tight text-slate-100">
+              <h3 className="text-[22px] leading-tight font-bold tracking-tight text-slate-100">
                 {issuedRecovery
                   ? issuedRecovery.title
                   : mode === 'login'
@@ -219,7 +219,7 @@ export default function AuthModal({
         </div>
 
         {issuedRecovery ? (
-          <div className="space-y-4 p-6">
+          <div className="space-y-5 p-7">
             <p className="text-sm leading-relaxed text-slate-300">{issuedRecovery.subtitle}</p>
             <div className="flex items-center justify-between rounded-xl border border-emerald-500/40 bg-slate-950 px-4 py-3">
               <code className="font-mono text-base font-bold tracking-wider text-emerald-300">
@@ -245,7 +245,7 @@ export default function AuthModal({
         ) : (
           <>
             {/* Mode Switcher */}
-            <div className="grid grid-cols-3 gap-1.5 border-b border-slate-800 bg-slate-950/40 px-6 py-2.5">
+            <div className="grid grid-cols-3 gap-2 border-b border-slate-800 bg-slate-950/40 px-7 py-3">
               <button
                 type="button"
                 onClick={() => {
@@ -290,7 +290,7 @@ export default function AuthModal({
               </button>
             </div>
 
-            <form onSubmit={handleSubmit} className="space-y-4 p-6">
+            <form onSubmit={handleSubmit} className="space-y-5 p-7">
               {mode !== 'reset' && (
                 <div className="flex items-center gap-2.5 rounded-xl border border-emerald-500/20 bg-emerald-500/10 px-3.5 py-2.5 text-xs text-emerald-200">
                   <ShieldCheck className="h-4 w-4 shrink-0 text-emerald-400" />
