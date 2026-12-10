@@ -126,7 +126,7 @@ export default function Sidebar({
               <h1 className="text-base font-bold tracking-tight text-slate-100">
                 Query<span className="text-emerald-400">Leaf</span>
               </h1>
-              <p className="text-[11px] text-slate-400">Smart RAG & PDF Portal</p>
+              <p className="text-[11px] text-slate-400">AI Research Workspace</p>
             </div>
           </div>
 
@@ -196,7 +196,7 @@ export default function Sidebar({
                   Q&A: <strong className="text-slate-200">{quota.questionsToday}</strong>/{quota.dailyLimit}
                 </span>
                 <span className={authState?.isAuthenticated ? 'text-emerald-400' : 'text-slate-400'}>
-                  {authState?.isAuthenticated ? 'Saved Account' : 'Guest · 7d TTL'}
+                  {authState?.isAuthenticated ? 'Saved Account' : 'Guest Session'}
                 </span>
               </div>
             </div>
@@ -260,10 +260,8 @@ export default function Sidebar({
             ) : documents.length === 0 ? (
               <div className="mt-4 rounded-xl border border-slate-800/80 bg-slate-950/40 p-4 text-center">
                 <FileText className="mx-auto h-7 w-7 text-slate-600" />
-                <p className="mt-2 text-xs font-medium text-slate-300">No PDFs in your workspace</p>
-                <p className="mt-1 text-[11px] leading-relaxed text-slate-500">
-                  Supports standard & scanned PDFs (OCR). Sign in anytime to sync across devices.
-                </p>
+                <p className="mt-2 text-xs font-medium text-slate-300">No PDFs yet</p>
+                <p className="mt-1 text-[11px] text-slate-500">Upload a PDF above to get started</p>
               </div>
             ) : filteredDocuments.length === 0 ? (
               <p className="py-6 text-center text-xs text-slate-500">
@@ -533,7 +531,7 @@ export default function Sidebar({
               className="flex w-full items-center justify-center gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs font-semibold text-emerald-300 transition hover:bg-emerald-500/20"
             >
               <LogIn className="h-3.5 w-3.5" />
-              Sign In / Save Permanently
+              Sign In
             </button>
           )}
         </div>

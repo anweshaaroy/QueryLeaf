@@ -103,7 +103,7 @@ export default function PdfUploader({ onUpload, uploadState, onClearError }) {
               <div className="min-w-0 flex-1">
                 <p className="truncate text-xs font-medium text-emerald-300">
                   {uploadState.indexing
-                    ? 'Indexing & generating 768-d embeddings...'
+                    ? 'Analyzing pages for AI search...'
                     : `Uploading PDF... ${uploadState.progress}%`}
                 </p>
                 <p className="truncate text-[11px] text-slate-400">

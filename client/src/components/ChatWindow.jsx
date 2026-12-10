@@ -17,6 +17,8 @@ import {
   RotateCcw,
   Download,
   PanelRightOpen,
+  FileUp,
+  BookOpenCheck,
 } from 'lucide-react';
 import CitationCard from './CitationCard.jsx';
 import { exportChatAsMarkdown } from '../utils/exportUtils.js';
@@ -60,7 +62,7 @@ export default function ChatWindow({
   const hasTargetDocs = multiSelectMode ? selectedDocs.length > 0 : Boolean(activeDoc);
   const headerTitle = multiSelectMode
     ? `Comparing ${selectedDocs.length} PDF${selectedDocs.length === 1 ? '' : 's'}`
-    : activeDoc?.fileName || 'Select or upload a PDF to begin';
+    : activeDoc?.fileName || 'Workspace';
 
   const handleCopyAnswer = async (msgKey, text) => {
     try {
@@ -116,7 +118,7 @@ export default function ChatWindow({
   const promptsToShow = multiSelectMode ? MULTI_STARTER_PROMPTS : STARTER_PROMPTS;
 
   return (
-    <main className="flex min-w-0 flex-1 flex-col bg-slate-950">
+    <main className="flex min-w-0 flex-1 flex-col bg-slate-950 bg-[radial-gradient(ellipse_at_top,rgba(16,185,129,0.06),transparent_60%)]">
       {/* Top Context Bar */}
       <header className="flex flex-wrap items-center justify-between gap-2.5 border-b border-slate-800/80 bg-slate-900/70 px-4 py-3 backdrop-blur-md">
         <div className="flex min-w-0 flex-1 items-center gap-2.5">
@@ -140,17 +142,21 @@ export default function ChatWindow({
               <p className="mt-0.5 truncate font-mono text-[11px] text-slate-400">
                 {multiSelectMode
                   ? selectedDocs.map((d) => d.fileName).join(' · ')
-                  : `${activeDoc.pageCount || 0} pages · ${activeDoc.chunkCount || 0} indexed chunks`}
+                  : `${activeDoc.pageCount || 0} pages · Ready for Q&A`}
               </p>
             </div>
           ) : (
             <div className="flex min-w-0 items-center gap-2">
-              <Sparkles className="h-4 w-4 shrink-0 text-emerald-400" />
-              <span className="truncate text-sm font-medium text-slate-300">
-                {multiSelectMode
-                  ? 'Select 1–5 PDFs from the sidebar to compare'
-                  : 'Select or upload a PDF to begin'}
-              </span>
+              {multiSelectMode ? (
+                <>
+                  <Sparkles className="h-4 w-4 shrink-0 text-emerald-400" />
+                  <span className="truncate text-sm font-medium text-slate-300">
+                    Select 1–5 PDFs from the sidebar to compare
+                  </span>
+                </>
+              ) : (
+                <span className="truncate text-sm font-medium text-slate-400">Workspace</span>
+              )}
             </div>
           )}
         </div>
@@ -238,35 +244,44 @@ export default function ChatWindow({
       <div className="flex flex-1 flex-col overflow-y-auto px-4 py-6 sm:px-6">
         <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col space-y-6">
           {!hasTargetDocs ? (
-            <div className="my-auto rounded-2xl border border-slate-800 bg-slate-900/60 p-8 text-center shadow-xl">
-              <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-emerald-500/15 text-emerald-400 ring-1 ring-emerald-500/30">
+            <div className="my-auto rounded-2xl border border-slate-800/90 bg-slate-900/70 p-8 text-center shadow-2xl">
+              <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-emerald-500/15 text-emerald-400 ring-1 ring-emerald-500/30 shadow-[0_0_24px_rgba(16,185,129,0.12)]">
                 <Leaf className="h-7 w-7" />
               </div>
-              <h3 className="mt-4 text-xl font-bold text-slate-100">
+              <h3 className="mt-5 text-2xl font-bold tracking-tight text-slate-100">
                 {multiSelectMode ? 'Multi-PDF Comparison Mode' : 'Welcome to QueryLeaf'}
               </h3>
-              <p className="mx-auto mt-2 max-w-md text-sm leading-relaxed text-slate-400">
+              <p className="mx-auto mt-2 max-w-xl text-sm leading-relaxed text-slate-400">
                 {multiSelectMode
                   ? 'Select up to 5 PDFs from the sidebar to ask cross-document questions and compare concepts.'
-                  : 'Your private page-aware PDF research & study portal. Upload standard or scanned PDFs to start immediately.'}
+                  : 'Ask questions, inspect cited pages, and create study guides from any PDF.'}
               </p>
-              <div className="mt-6 grid gap-3 text-left sm:grid-cols-3">
-                <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-3.5">
-                  <p className="text-xs font-semibold text-emerald-400">1. Smart Ingestion</p>
-                  <p className="mt-1 text-xs text-slate-400">
-                    Course tags, duplicate check, AI OCR for scans & 768-d vectors.
+              <div className="mt-7 grid gap-3.5 text-left sm:grid-cols-3">
+                <div className="rounded-xl border border-slate-800/90 bg-slate-950/60 p-4">
+                  <div className="flex items-center gap-2">
+                    <FileUp className="h-4 w-4 shrink-0 text-emerald-400" />
+                    <p className="text-xs font-semibold text-slate-100">Smart Library</p>
+                  </div>
+                  <p className="mt-1.5 text-xs leading-relaxed text-slate-400">
+                    Upload standard or scanned PDFs and organize by course.
                   </p>
                 </div>
-                <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-3.5">
-                  <p className="text-xs font-semibold text-emerald-400">2. Split-Screen Reader</p>
-                  <p className="mt-1 text-xs text-slate-400">
-                    Click any [Page X] citation to inspect the exact source page side-by-side.
+                <div className="rounded-xl border border-slate-800/90 bg-slate-950/60 p-4">
+                  <div className="flex items-center gap-2">
+                    <BookOpenCheck className="h-4 w-4 shrink-0 text-emerald-400" />
+                    <p className="text-xs font-semibold text-slate-100">Page-Linked Answers</p>
+                  </div>
+                  <p className="mt-1.5 text-xs leading-relaxed text-slate-400">
+                    Verify every answer side-by-side with the exact source page.
                   </p>
                 </div>
-                <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-3.5">
-                  <p className="text-xs font-semibold text-emerald-400">3. Study & Export</p>
-                  <p className="mt-1 text-xs text-slate-400">
-                    Summaries, flashcards & quizzes with Markdown and Anki CSV export.
+                <div className="rounded-xl border border-slate-800/90 bg-slate-950/60 p-4">
+                  <div className="flex items-center gap-2">
+                    <Sparkles className="h-4 w-4 shrink-0 text-emerald-400" />
+                    <p className="text-xs font-semibold text-slate-100">Instant Study Suite</p>
+                  </div>
+                  <p className="mt-1.5 text-xs leading-relaxed text-slate-400">
+                    Generate summaries, flashcards, and quizzes with one click.
                   </p>
                 </div>
               </div>
@@ -451,7 +466,7 @@ export default function ChatWindow({
           {isAsking && !isCurrentlyStreaming && (
             <div className="flex items-center gap-3 rounded-2xl border border-slate-800 bg-slate-900/70 px-4 py-3 text-xs text-slate-300">
               <Loader2 className="h-4 w-4 animate-spin text-emerald-400" />
-              <span>Searching vector chunks...</span>
+              <span>Searching document pages...</span>
             </div>
           )}
 
@@ -504,7 +519,7 @@ export default function ChatWindow({
               new line
             </span>
             <span className="text-slate-500">
-              QueryLeaf · Grounded RAG · Verify citations in Page Reader
+              Verify answers using clickable page citations
             </span>
           </div>
         </form>
