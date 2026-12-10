@@ -327,14 +327,14 @@ export default function Sidebar({
 
                     <div className="min-w-0 flex-1">
                       <p
-                        className={`truncate text-xs font-semibold ${
+                        className={`truncate text-[13px] font-semibold ${
                           isActive ? 'text-emerald-200' : 'text-slate-200'
                         }`}
                         title={doc.fileName}
                       >
                         {doc.fileName}
                       </p>
-                      <div className="mt-1 flex flex-wrap items-center gap-1.5 font-mono text-[10px] text-slate-400">
+                      <div className="mt-1 flex flex-wrap items-center gap-1.5 font-mono text-[11px] text-slate-400">
                         <span>{doc.pageCount || 0}p</span>
                         <span>·</span>
                         <span>{doc.chunkCount || 0} chunks</span>

@@ -476,7 +476,7 @@ export default function Home() {
   const activeStudyCache = activeDocId ? studyCacheByDoc[activeDocId] || {} : {};
 
   return (
-    <div className="relative flex h-screen w-full overflow-hidden bg-slate-950 text-slate-100">
+    <div className="relative flex h-[100dvh] w-full overflow-hidden bg-slate-950 text-slate-100">
       <Sidebar
         documents={documents}
         activeDocId={activeDocId}

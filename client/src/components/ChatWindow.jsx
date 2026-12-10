@@ -494,12 +494,19 @@ export default function ChatWindow({
               )}
             </button>
           </div>
-          <p className="mt-1.5 text-center text-[11px] text-slate-500">
-            Press <kbd className="rounded bg-slate-800 px-1 py-0.5 font-mono text-[10px]">Enter</kbd>{' '}
-            to send ·{' '}
-            <kbd className="rounded bg-slate-800 px-1 py-0.5 font-mono text-[10px]">Shift+Enter</kbd>{' '}
-            for new line
-          </p>
+          <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
+            <span>
+              <kbd className="rounded bg-slate-800 px-1 py-0.5 font-mono text-[10px]">Enter</kbd> to
+              send ·{' '}
+              <kbd className="rounded bg-slate-800 px-1 py-0.5 font-mono text-[10px]">
+                Shift+Enter
+              </kbd>{' '}
+              new line
+            </span>
+            <span className="text-slate-500">
+              QueryLeaf · Grounded RAG · Verify citations in Page Reader
+            </span>
+          </div>
         </form>
       </div>
     </main>
