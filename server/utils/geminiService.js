@@ -3,7 +3,7 @@ import { GoogleGenAI, Type } from '@google/genai';
 import Chunk from '../models/Chunk.js';
 
 const EXPECTED_DIMENSIONS = 768;
-const EMBED_BATCH_SIZE = 25;
+const EMBED_BATCH_SIZE = 20;
 
 export class GeminiServiceError extends Error {
   constructor(message, statusCode = 502, code = 'GEMINI_API_ERROR') {
@@ -54,10 +54,76 @@ function sleep(ms) {
 
 function isRetryableGeminiError(err) {
   const status = err?.status || err?.statusCode;
-  return status === 429 || status === 503 || /rate|quota|temporar|unavailable/i.test(err?.message || '');
+  return status === 429 || status === 503 || /rate|quota|temporar|unavailable|RESOURCE_EXHAUSTED/i.test(err?.message || '');
 }
 
-async function embedBatchWithRetry(ai, model, batch, taskType, maxRetries = 3) {
+/**
+ * Extracts a clean human-readable message and optional retryDelaySeconds from
+ * raw @google/genai JSON error strings so raw RPC payloads never leak to the UI.
+ */
+export function parseGeminiErrorDetails(err, fallbackMessage = 'Gemini API request failed.') {
+  const raw = typeof err?.message === 'string' ? err.message : '';
+  let retrySeconds = null;
+  let cleanMessage = raw || fallbackMessage;
+
+  const retryMatch = raw.match(/retry in\s+([\d.]+)s/i) || raw.match(/"retryDelay"\s*:\s*"(\d+)s"/i);
+  if (retryMatch) {
+    retrySeconds = Math.ceil(Number(retryMatch[1]));
+  }
+
+  try {
+    const jsonStart = raw.indexOf('{');
+    if (jsonStart !== -1) {
+      const parsed = JSON.parse(raw.slice(jsonStart));
+      const innerMsg = parsed?.error?.message || parsed?.message;
+      if (typeof innerMsg === 'string' && innerMsg.trim()) {
+        cleanMessage = innerMsg.split('\n')[0].trim();
+      }
+      if (parsed?.error?.code === 429 || parsed?.error?.status === 'RESOURCE_EXHAUSTED') {
+        const waitHint = retrySeconds ? ` Please wait ~${retrySeconds}s and try again.` : ' Please wait a moment and try again.';
+        return {
+          status: 429,
+          retrySeconds,
+          message: `Gemini API Free Tier rate limit reached (max 100 chunks/min).${waitHint}`,
+        };
+      }
+      if (parsed?.error?.code === 503 || parsed?.error?.status === 'UNAVAILABLE') {
+        return {
+          status: 503,
+          retrySeconds: null,
+          message: 'Gemini AI is currently experiencing high demand. Please retry in a few seconds.',
+        };
+      }
+    }
+  } catch {
+    // Fallback to regex cleaning below
+  }
+
+  if (err?.status === 503 || /UNAVAILABLE|high demand/i.test(raw)) {
+    return {
+      status: 503,
+      retrySeconds: null,
+      message: 'Gemini AI is currently experiencing high demand. Please retry in a few seconds.',
+    };
+  }
+
+  if (err?.status === 429 || /RESOURCE_EXHAUSTED|quota exceeded/i.test(raw)) {
+    const waitHint = retrySeconds ? ` Please wait ~${retrySeconds}s and try again.` : ' Please wait a moment and try again.';
+    return {
+      status: 429,
+      retrySeconds,
+      message: `Gemini API Free Tier rate limit reached.${waitHint}`,
+    };
+  }
+
+  return {
+    status: err?.status || err?.statusCode || 502,
+    retrySeconds,
+    message: cleanMessage.length > 220 ? `${cleanMessage.slice(0, 217)}...` : cleanMessage,
+  };
+}
+
+async function embedBatchWithRetry(ai, model, batch, taskType, maxRetries = 2) {
   let attempt = 0;
 
   while (true) {
@@ -97,17 +163,23 @@ async function embedBatchWithRetry(ai, model, batch, taskType, maxRetries = 3) {
     } catch (err) {
       if (err instanceof GeminiServiceError) throw err;
 
+      const details = parseGeminiErrorDetails(err, 'Failed to generate embeddings via Gemini API.');
       if (isRetryableGeminiError(err) && attempt < maxRetries) {
-        attempt++;
-        await sleep(800 * Math.pow(2, attempt - 1));
-        continue;
+        // Wait out short retry delays automatically (up to 25s); fail fast for longer blocks
+        if (!details.retrySeconds || details.retrySeconds <= 25) {
+          attempt++;
+          const waitMs = details.retrySeconds
+            ? (details.retrySeconds + 1) * 1000
+            : 1200 * Math.pow(2, attempt - 1);
+          await sleep(waitMs);
+          continue;
+        }
       }
 
-      const status = err?.status || err?.statusCode;
       throw new GeminiServiceError(
-        err?.message || 'Failed to generate embeddings via Gemini API.',
-        status === 429 ? 429 : 502,
-        'GEMINI_EMBEDDING_FAILED'
+        details.message,
+        details.status === 429 ? 429 : 502,
+        details.status === 429 ? 'GEMINI_RATE_LIMIT' : 'GEMINI_EMBEDDING_FAILED'
       );
     }
   }
@@ -126,6 +198,7 @@ export async function generateEmbeddings(texts, { taskType = 'RETRIEVAL_DOCUMENT
   const allVectors = [];
 
   for (let i = 0; i < texts.length; i += EMBED_BATCH_SIZE) {
+    if (i > 0) await sleep(250);
     const batch = texts.slice(i, i + EMBED_BATCH_SIZE);
     const vectors = await embedBatchWithRetry(ai, model, batch, taskType);
     allVectors.push(...vectors);
@@ -154,11 +227,13 @@ async function generateContentWithRetry(ai, params, maxRetries = 2) {
       } catch (err) {
         const status = err?.status || err?.statusCode;
         const msg = err?.message || '';
-        const isModelRetired =
-          status === 404 || /no longer available|not found|deprecated/i.test(msg);
+        const shouldSwitchModel =
+          status === 404 ||
+          status === 503 ||
+          /no longer available|not found|deprecated|UNAVAILABLE|high demand/i.test(msg);
 
-        if (isModelRetired && mIdx < candidateModels.length - 1) {
-          break; // Try next fallback model
+        if (shouldSwitchModel && mIdx < candidateModels.length - 1) {
+          break; // Try next fallback model immediately
         }
 
         if (isRetryableGeminiError(err) && attempt < maxRetries) {
@@ -167,10 +242,11 @@ async function generateContentWithRetry(ai, params, maxRetries = 2) {
           continue;
         }
 
+        const details = parseGeminiErrorDetails(err, 'Failed to generate response via Gemini API.');
         throw new GeminiServiceError(
-          msg || 'Failed to generate response via Gemini API.',
-          status === 429 ? 429 : 502,
-          'GEMINI_GENERATION_FAILED'
+          details.message,
+          details.status === 429 ? 429 : 502,
+          details.status === 429 ? 'GEMINI_RATE_LIMIT' : 'GEMINI_GENERATION_FAILED'
         );
       }
     }
@@ -361,6 +437,7 @@ export async function generateGroundedAnswerStream({
 
   for (let mIdx = 0; mIdx < candidateModels.length; mIdx++) {
     const model = candidateModels[mIdx];
+    let emittedAny = false;
     try {
       const stream = await ai.models.generateContentStream({ model, contents, config });
       let fullText = '';
@@ -368,6 +445,7 @@ export async function generateGroundedAnswerStream({
       for await (const chunk of stream) {
         const delta = chunk?.text || '';
         if (delta) {
+          emittedAny = true;
           fullText += delta;
           if (onToken) onToken(delta);
         }
@@ -380,17 +458,21 @@ export async function generateGroundedAnswerStream({
     } catch (err) {
       const status = err?.status || err?.statusCode;
       const msg = err?.message || '';
-      const isModelRetired =
-        status === 404 || /no longer available|not found|deprecated/i.test(msg);
+      const shouldSwitchModel =
+        !emittedAny &&
+        (status === 404 ||
+          status === 503 ||
+          /no longer available|not found|deprecated|UNAVAILABLE|high demand/i.test(msg));
 
-      if (isModelRetired && mIdx < candidateModels.length - 1) {
+      if (shouldSwitchModel && mIdx < candidateModels.length - 1) {
         continue;
       }
 
+      const details = parseGeminiErrorDetails(err, 'Failed to stream response via Gemini API.');
       throw new GeminiServiceError(
-        msg || 'Failed to stream response via Gemini API.',
-        status === 429 ? 429 : 502,
-        'GEMINI_STREAM_FAILED'
+        details.message,
+        details.status === 429 ? 429 : details.status === 503 ? 503 : 502,
+        details.status === 429 ? 'GEMINI_RATE_LIMIT' : 'GEMINI_STREAM_FAILED'
       );
     }
   }
