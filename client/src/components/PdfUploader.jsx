@@ -138,16 +138,18 @@ export default function PdfUploader({ onUpload, uploadState, onClearError }) {
       </div>
 
       {activeError && (
-        <div className="flex items-start gap-2 rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-300">
+        <div className="flex max-h-36 items-start gap-2 overflow-y-auto rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-300">
           <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-rose-400" />
-          <span className="flex-1 leading-relaxed">{activeError}</span>
+          <span className="min-w-0 flex-1 break-words [overflow-wrap:anywhere] leading-relaxed">
+            {activeError}
+          </span>
           <button
             type="button"
             onClick={() => {
               setLocalError(null);
               if (onClearError) onClearError();
             }}
-            className="rounded p-0.5 text-rose-300/70 hover:bg-rose-500/20 hover:text-rose-200"
+            className="shrink-0 rounded p-0.5 text-rose-300/70 hover:bg-rose-500/20 hover:text-rose-200"
             aria-label="Dismiss upload error"
           >
             <X className="h-3.5 w-3.5" />

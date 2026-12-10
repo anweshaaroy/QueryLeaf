@@ -12,6 +12,9 @@ import {
   FileText,
   AlertTriangle,
   Eraser,
+  Copy,
+  Check,
+  RotateCcw,
 } from 'lucide-react';
 import CitationCard from './CitationCard.jsx';
 
@@ -38,8 +41,25 @@ export default function ChatWindow({
 }) {
   const [input, setInput] = useState('');
   const [highlightedCitation, setHighlightedCitation] = useState(null);
+  const [copiedMsgKey, setCopiedMsgKey] = useState(null);
   const messagesEndRef = useRef(null);
   const textareaRef = useRef(null);
+
+  const handleCopyAnswer = async (msgKey, text) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedMsgKey(msgKey);
+      setTimeout(() => setCopiedMsgKey((curr) => (curr === msgKey ? null : curr)), 1800);
+    } catch {
+      // Clipboard unavailable in insecure context
+    }
+  };
+
+  const handlePagePillClick = (messageIdx, pageNumber) => {
+    setHighlightedCitation({ messageIdx, pageNumber });
+    const el = document.getElementById(`cit-${messageIdx}-${pageNumber}`);
+    el?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  };
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -74,33 +94,33 @@ export default function ChatWindow({
   return (
     <main className="flex min-w-0 flex-1 flex-col bg-slate-950">
       {/* Top Context Bar */}
-      <header className="flex items-center justify-between gap-3 border-b border-slate-800/80 bg-slate-900/70 px-4 py-3 backdrop-blur-md">
-        <div className="flex min-w-0 items-center gap-3">
+      <header className="flex flex-wrap items-center justify-between gap-2.5 border-b border-slate-800/80 bg-slate-900/70 px-4 py-3 backdrop-blur-md">
+        <div className="flex min-w-0 flex-1 items-center gap-2.5">
           <button
             type="button"
             onClick={onOpenSidebar}
-            className="rounded-lg border border-slate-800 bg-slate-900 p-2 text-slate-300 hover:bg-slate-800 md:hidden"
+            className="shrink-0 rounded-lg border border-slate-800 bg-slate-900 p-2 text-slate-300 hover:bg-slate-800 md:hidden"
             aria-label="Open document sidebar"
           >
             <Menu className="h-4 w-4" />
           </button>
 
           {activeDoc ? (
-            <div className="min-w-0">
+            <div className="min-w-0 flex-1">
               <div className="flex items-center gap-2">
                 <FileText className="h-4 w-4 shrink-0 text-emerald-400" />
                 <h2 className="truncate text-sm font-semibold text-slate-100">
                   {activeDoc.fileName}
                 </h2>
               </div>
-              <p className="mt-0.5 font-mono text-[11px] text-slate-400">
+              <p className="mt-0.5 truncate font-mono text-[11px] text-slate-400">
                 {activeDoc.pageCount || 0} pages · {activeDoc.chunkCount || 0} indexed chunks
               </p>
             </div>
           ) : (
-            <div className="flex items-center gap-2">
-              <Sparkles className="h-4 w-4 text-emerald-400" />
-              <span className="text-sm font-medium text-slate-300">
+            <div className="flex min-w-0 items-center gap-2">
+              <Sparkles className="h-4 w-4 shrink-0 text-emerald-400" />
+              <span className="truncate text-sm font-medium text-slate-300">
                 Select or upload a PDF to begin
               </span>
             </div>
@@ -108,42 +128,45 @@ export default function ChatWindow({
         </div>
 
         {activeDoc && (
-          <div className="hidden items-center gap-2 sm:flex">
+          <div className="flex shrink-0 items-center gap-1.5">
             {messages.length > 0 && (
               <button
                 type="button"
                 disabled={isAsking}
                 onClick={onClearChat}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-800 bg-slate-900/80 px-2.5 py-1.5 text-xs font-medium text-slate-400 transition hover:border-rose-500/40 hover:text-rose-300 disabled:opacity-40"
+                className="inline-flex items-center gap-1 rounded-lg border border-slate-800 bg-slate-900/80 px-2.5 py-1.5 text-xs font-medium text-slate-400 transition hover:border-rose-500/40 hover:text-rose-300 disabled:opacity-40"
                 title="Clear saved chat history for this PDF"
               >
                 <Eraser className="h-3.5 w-3.5" />
-                Clear
+                <span className="hidden lg:inline">Clear</span>
               </button>
             )}
             <button
               type="button"
               onClick={() => onOpenStudyTools('summary')}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700/80 bg-slate-800/70 px-3 py-1.5 text-xs font-medium text-slate-200 transition hover:border-emerald-500/40 hover:bg-emerald-500/10 hover:text-emerald-300"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700/80 bg-slate-800/70 px-2.5 py-1.5 text-xs font-medium text-slate-200 transition hover:border-emerald-500/40 hover:bg-emerald-500/10 hover:text-emerald-300"
+              title="Open AI Summary"
             >
               <BookOpen className="h-3.5 w-3.5 text-emerald-400" />
-              Summary
+              <span className="hidden sm:inline">Summary</span>
             </button>
             <button
               type="button"
               onClick={() => onOpenStudyTools('flashcards')}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700/80 bg-slate-800/70 px-3 py-1.5 text-xs font-medium text-slate-200 transition hover:border-emerald-500/40 hover:bg-emerald-500/10 hover:text-emerald-300"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700/80 bg-slate-800/70 px-2.5 py-1.5 text-xs font-medium text-slate-200 transition hover:border-emerald-500/40 hover:bg-emerald-500/10 hover:text-emerald-300"
+              title="Open AI Flashcards"
             >
               <Layers className="h-3.5 w-3.5 text-emerald-400" />
-              Flashcards
+              <span className="hidden sm:inline">Flashcards</span>
             </button>
             <button
               type="button"
               onClick={() => onOpenStudyTools('quiz')}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700/80 bg-slate-800/70 px-3 py-1.5 text-xs font-medium text-slate-200 transition hover:border-emerald-500/40 hover:bg-emerald-500/10 hover:text-emerald-300"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700/80 bg-slate-800/70 px-2.5 py-1.5 text-xs font-medium text-slate-200 transition hover:border-emerald-500/40 hover:bg-emerald-500/10 hover:text-emerald-300"
+              title="Open AI Quiz"
             >
               <HelpCircle className="h-3.5 w-3.5 text-emerald-400" />
-              Quiz
+              <span className="hidden sm:inline">Quiz</span>
             </button>
           </div>
         )}
@@ -159,10 +182,10 @@ export default function ChatWindow({
       )}
 
       {/* Message Stream / Empty States */}
-      <div className="flex-1 overflow-y-auto px-4 py-6 sm:px-6">
-        <div className="mx-auto max-w-3xl space-y-6">
+      <div className="flex flex-1 flex-col overflow-y-auto px-4 py-6 sm:px-6">
+        <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col space-y-6">
           {!activeDoc ? (
-            <div className="mt-10 rounded-2xl border border-slate-800 bg-slate-900/60 p-8 text-center">
+            <div className="my-auto rounded-2xl border border-slate-800 bg-slate-900/60 p-8 text-center shadow-xl">
               <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-emerald-500/15 text-emerald-400 ring-1 ring-emerald-500/30">
                 <Leaf className="h-7 w-7" />
               </div>
@@ -192,31 +215,31 @@ export default function ChatWindow({
               </div>
             </div>
           ) : isLoadingHistory ? (
-            <div className="flex items-center justify-center gap-2.5 py-16 text-xs text-slate-400">
+            <div className="my-auto flex items-center justify-center gap-2.5 py-16 text-xs text-slate-400">
               <Loader2 className="h-4 w-4 animate-spin text-emerald-400" />
               <span>Loading saved conversation history...</span>
             </div>
           ) : messages.length === 0 ? (
-            <div className="mt-8 space-y-5 text-center">
-              <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-400 ring-1 ring-emerald-500/30">
+            <div className="my-auto space-y-6 text-center">
+              <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-emerald-500/15 text-emerald-400 ring-1 ring-emerald-500/30 shadow-[0_0_24px_rgba(16,185,129,0.12)]">
                 <Sparkles className="h-6 w-6" />
               </div>
               <div>
-                <h3 className="text-lg font-semibold text-slate-100">
+                <h3 className="text-xl font-bold text-slate-100">
                   Ask anything about {activeDoc.fileName}
                 </h3>
-                <p className="mt-1 text-xs text-slate-400">
-                  Answers stream live and remain saved to your library across refreshes.
+                <p className="mt-1.5 text-xs text-slate-400">
+                  Answers stream live with exact <code className="font-mono text-emerald-400">[Page X]</code> citations and stay saved across refreshes.
                 </p>
               </div>
-              <div className="grid gap-2.5 sm:grid-cols-3">
+              <div className="grid gap-3 sm:grid-cols-3">
                 {STARTER_PROMPTS.map((prompt) => (
                   <button
                     key={prompt}
                     type="button"
                     disabled={isAsking}
                     onClick={() => onSendMessage(prompt)}
-                    className="rounded-xl border border-slate-800 bg-slate-900/70 p-3 text-left text-xs leading-relaxed text-slate-300 transition hover:border-emerald-500/40 hover:bg-emerald-500/10 hover:text-emerald-200 disabled:opacity-50"
+                    className="rounded-xl border border-slate-800 bg-slate-900/75 p-4 text-left text-xs leading-relaxed text-slate-300 transition hover:border-emerald-500/40 hover:bg-emerald-500/10 hover:text-emerald-200 disabled:opacity-50"
                   >
                     {prompt}
                   </button>
@@ -246,13 +269,49 @@ export default function ChatWindow({
                         : 'border-slate-800 bg-slate-900/90 text-slate-200'
                     }`}
                   >
-                    <div className="mb-2 flex items-center gap-2 text-xs font-semibold text-emerald-400">
-                      <Leaf className="h-3.5 w-3.5" />
-                      QueryLeaf Assistant
-                      {msg.isStreaming && (
-                        <span className="ml-1 inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-medium text-emerald-300">
-                          Streaming...
-                        </span>
+                    <div className="mb-2 flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2 text-xs font-semibold text-emerald-400">
+                        <Leaf className="h-3.5 w-3.5" />
+                        QueryLeaf Assistant
+                        {msg.isStreaming && (
+                          <span className="ml-1 inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-medium text-emerald-300">
+                            Streaming...
+                          </span>
+                        )}
+                      </div>
+
+                      {!msg.isStreaming && !msg.isError && msg.content && (
+                        <button
+                          type="button"
+                          onClick={() => handleCopyAnswer(msg._id || msg.id || idx, msg.content)}
+                          className="inline-flex items-center gap-1 rounded-md border border-slate-800 bg-slate-950/60 px-2 py-1 text-[11px] font-medium text-slate-400 transition hover:border-emerald-500/40 hover:text-emerald-300"
+                          title="Copy answer"
+                        >
+                          {copiedMsgKey === (msg._id || msg.id || idx) ? (
+                            <>
+                              <Check className="h-3 w-3 text-emerald-400" />
+                              Copied
+                            </>
+                          ) : (
+                            <>
+                              <Copy className="h-3 w-3" />
+                              Copy
+                            </>
+                          )}
+                        </button>
+                      )}
+
+                      {msg.isError && idx > 0 && messages[idx - 1]?.role === 'user' && (
+                        <button
+                          type="button"
+                          disabled={isAsking}
+                          onClick={() => onSendMessage(messages[idx - 1].content)}
+                          className="inline-flex items-center gap-1 rounded-md border border-rose-500/30 bg-rose-500/15 px-2.5 py-1 text-[11px] font-medium text-rose-200 transition hover:bg-rose-500/25 disabled:opacity-40"
+                          title="Retry this question"
+                        >
+                          <RotateCcw className="h-3 w-3" />
+                          Retry
+                        </button>
                       )}
                     </div>
 
@@ -265,9 +324,7 @@ export default function ChatWindow({
                               return (
                                 <button
                                   type="button"
-                                  onClick={() =>
-                                    setHighlightedCitation({ messageIdx: idx, pageNumber: pageNum })
-                                  }
+                                  onClick={() => handlePagePillClick(idx, pageNum)}
                                   className="mx-0.5 inline-flex items-center rounded bg-emerald-500/20 px-1.5 py-0.5 font-mono text-[11px] font-medium text-emerald-300 ring-1 ring-emerald-500/30 transition hover:bg-emerald-500/30"
                                 >
                                   {children}
@@ -300,14 +357,18 @@ export default function ChatWindow({
                       </p>
                       <div className="grid gap-2 sm:grid-cols-2">
                         {msg.citations.map((cit, cIdx) => (
-                          <CitationCard
+                          <div
                             key={`${cit.chunkIndex ?? cIdx}-${cit.pageNumber}`}
-                            citation={cit}
-                            isHighlighted={
-                              highlightedCitation?.messageIdx === idx &&
-                              highlightedCitation?.pageNumber === cit.pageNumber
-                            }
-                          />
+                            id={`cit-${idx}-${cit.pageNumber}`}
+                          >
+                            <CitationCard
+                              citation={cit}
+                              isHighlighted={
+                                highlightedCitation?.messageIdx === idx &&
+                                highlightedCitation?.pageNumber === cit.pageNumber
+                              }
+                            />
+                          </div>
                         ))}
                       </div>
                     </div>

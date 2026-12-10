@@ -107,6 +107,7 @@ export default function StudyToolsModal({
   // Flashcard helpers
   const cards = currentData?.cards || [];
   const activeCard = cards[cardIndex] || null;
+  const flashProgress = cards.length > 0 ? Math.round(((cardIndex + 1) / cards.length) * 100) : 0;
 
   // Quiz helpers
   const questions = currentData?.questions || [];
@@ -115,6 +116,8 @@ export default function StudyToolsModal({
     (acc, q, idx) => (quizAnswers[idx] === q.correctIndex ? acc + 1 : acc),
     0
   );
+  const quizCompleted = questions.length > 0 && answeredCount === questions.length;
+  const quizPercent = quizCompleted ? Math.round((correctCount / questions.length) * 100) : 0;
 
   return (
     <div
@@ -270,16 +273,24 @@ export default function StudyToolsModal({
                 <div className="space-y-4">
                   {activeCard ? (
                     <>
-                      <div className="flex items-center justify-between text-xs text-slate-400">
-                        <span>
-                          Card <strong className="text-slate-200">{cardIndex + 1}</strong> of{' '}
-                          {cards.length}
-                        </span>
-                        {activeCard.pageNumber && (
-                          <span className="rounded bg-emerald-500/15 px-2 py-0.5 font-mono text-[11px] text-emerald-300">
-                            Page {activeCard.pageNumber}
+                      <div className="space-y-1.5">
+                        <div className="flex items-center justify-between text-xs text-slate-400">
+                          <span>
+                            Card <strong className="text-slate-200">{cardIndex + 1}</strong> of{' '}
+                            {cards.length}
                           </span>
-                        )}
+                          {activeCard.pageNumber && (
+                            <span className="rounded bg-emerald-500/15 px-2 py-0.5 font-mono text-[11px] text-emerald-300">
+                              Page {activeCard.pageNumber}
+                            </span>
+                          )}
+                        </div>
+                        <div className="h-1 w-full overflow-hidden rounded-full bg-slate-800">
+                          <div
+                            className="h-full rounded-full bg-emerald-500 transition-all duration-300"
+                            style={{ width: `${flashProgress}%` }}
+                          />
+                        </div>
                       </div>
 
                       <div
@@ -376,6 +387,24 @@ export default function StudyToolsModal({
                       >
                         <RotateCcw className="h-3.5 w-3.5" />
                         Reset
+                      </button>
+                    </div>
+                  )}
+
+                  {quizCompleted && (
+                    <div className="flex items-center justify-between rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-4 py-3 text-xs text-emerald-200">
+                      <span>
+                        Quiz complete! Final Score:{' '}
+                        <strong className="text-emerald-300">
+                          {correctCount}/{questions.length} ({quizPercent}%)
+                        </strong>
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setQuizAnswers({})}
+                        className="rounded-lg bg-emerald-500/20 px-2.5 py-1 font-semibold text-emerald-200 hover:bg-emerald-500/30"
+                      >
+                        Retake Quiz
                       </button>
                     </div>
                   )}

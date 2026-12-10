@@ -13,6 +13,7 @@ import {
   LogIn,
   LogOut,
   UserCheck,
+  Search,
 } from 'lucide-react';
 import PdfUploader from './PdfUploader.jsx';
 
@@ -42,6 +43,13 @@ export default function Sidebar({
 }) {
   const [confirmDeleteId, setConfirmDeleteId] = useState(null);
   const [deletingId, setDeletingId] = useState(null);
+  const [searchQuery, setSearchQuery] = useState('');
+
+  const filteredDocuments = searchQuery.trim()
+    ? documents.filter((d) =>
+        d.fileName?.toLowerCase().includes(searchQuery.trim().toLowerCase())
+      )
+    : documents;
 
   const handleConfirmDelete = async (e, id) => {
     e.stopPropagation();
@@ -127,16 +135,45 @@ export default function Sidebar({
           </div>
 
           {quota && (
-            <div className="mx-4 mb-2.5 space-y-1">
-              <div className="h-1 w-full overflow-hidden rounded-full bg-slate-800">
+            <div className="mx-4 mb-2.5 space-y-1.5 rounded-lg border border-slate-800/80 bg-slate-950/50 px-3 py-2">
+              <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-800">
                 <div
-                  className="h-full rounded-full bg-emerald-500/80 transition-all duration-300"
+                  className="h-full rounded-full bg-emerald-500 transition-all duration-300"
                   style={{ width: `${docsPercent}%` }}
                 />
               </div>
-              <div className="flex justify-between font-mono text-[10px] text-slate-500">
-                <span>Daily Q&A: {quota.questionsToday}/{quota.dailyLimit}</span>
-                <span>{authState?.isAuthenticated ? 'Permanent' : 'Guest · 7d TTL'}</span>
+              <div className="flex items-center justify-between font-mono text-[11px] text-slate-400">
+                <span>
+                  Q&A: <strong className="text-slate-200">{quota.questionsToday}</strong>/{quota.dailyLimit}
+                </span>
+                <span className={authState?.isAuthenticated ? 'text-emerald-400' : 'text-slate-400'}>
+                  {authState?.isAuthenticated ? 'Saved Account' : 'Guest · 7d TTL'}
+                </span>
+              </div>
+            </div>
+          )}
+
+          {documents.length > 1 && (
+            <div className="px-3 pb-2">
+              <div className="relative">
+                <Search className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-slate-500" />
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Search PDFs..."
+                  className="w-full rounded-lg border border-slate-800 bg-slate-950/70 py-1.5 pr-7 pl-8 text-xs text-slate-200 placeholder-slate-500 focus:border-emerald-500/50 focus:outline-none"
+                />
+                {searchQuery && (
+                  <button
+                    type="button"
+                    onClick={() => setSearchQuery('')}
+                    className="absolute top-1/2 right-2 -translate-y-1/2 text-slate-500 hover:text-slate-300"
+                    aria-label="Clear search"
+                  >
+                    <X className="h-3 w-3" />
+                  </button>
+                )}
               </div>
             </div>
           )}
@@ -159,8 +196,12 @@ export default function Sidebar({
                   Your uploads are private to this session. Sign in anytime to sync across devices.
                 </p>
               </div>
+            ) : filteredDocuments.length === 0 ? (
+              <p className="py-6 text-center text-xs text-slate-500">
+                No PDFs match &ldquo;{searchQuery}&rdquo;
+              </p>
             ) : (
-              documents.map((doc) => {
+              filteredDocuments.map((doc) => {
                 const isActive = doc._id === activeDocId;
                 const isConfirming = confirmDeleteId === doc._id;
                 const isDeleting = deletingId === doc._id;
