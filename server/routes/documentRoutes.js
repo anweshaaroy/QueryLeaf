@@ -1,10 +1,18 @@
+import crypto from 'node:crypto';
 import express from 'express';
 import multer from 'multer';
 import mongoose from 'mongoose';
 import Document from '../models/Document.js';
 import Chunk from '../models/Chunk.js';
+import Conversation from '../models/Conversation.js';
+import StudyArtifact from '../models/StudyArtifact.js';
 import { extractPagesFromPdf, chunkPages, PdfProcessingError } from '../utils/pdfProcessor.js';
 import { generateEmbeddings } from '../utils/geminiService.js';
+import {
+  getGuestExpiryDate,
+  getPortalLimits,
+  getQuotaSummary,
+} from '../utils/quotaService.js';
 
 const router = express.Router();
 
@@ -28,7 +36,7 @@ const upload = multer({
 
 /**
  * POST /api/documents/upload
- * Upload PDF -> extract per-page text -> overlap chunk -> 768-d embed -> store in Atlas
+ * Deduplicate via SHA-256 -> enforce owner quota -> extract -> chunk -> 768-d embed -> store
  */
 router.post('/upload', upload.single('pdf'), async (req, res, next) => {
   if (!req.file) {
@@ -41,14 +49,57 @@ router.post('/upload', upload.single('pdf'), async (req, res, next) => {
     });
   }
 
+  const { ownerKey, isAuthenticated } = req.identity;
+  const { docsLimit } = getPortalLimits();
   let docRecord = null;
 
   try {
+    const fileHash = crypto.createHash('sha256').update(req.file.buffer).digest('hex');
+
+    // 1. Deduplication check: return existing ready document without wasting embeddings
+    const existingDuplicate = await Document.findOne({
+      ownerKey,
+      fileHash,
+      status: 'ready',
+    }).lean();
+
+    if (existingDuplicate) {
+      const quota = await getQuotaSummary(ownerKey);
+      return res.status(200).json({
+        success: true,
+        duplicate: true,
+        message: `"${existingDuplicate.fileName}" is already in your library.`,
+        document: existingDuplicate,
+        quota,
+      });
+    }
+
+    // 2. Owner storage quota check
+    const activeCount = await Document.countDocuments({
+      ownerKey,
+      status: { $in: ['processing', 'ready'] },
+    });
+
+    if (activeCount >= docsLimit) {
+      return res.status(403).json({
+        success: false,
+        error: {
+          code: 'DOC_QUOTA_EXCEEDED',
+          message: `You have reached the limit of ${docsLimit} PDFs. Delete an older PDF to upload a new one.`,
+        },
+      });
+    }
+
+    const expiresAt = getGuestExpiryDate(isAuthenticated);
+
     docRecord = await Document.create({
+      ownerKey,
       fileName: req.file.originalname,
+      fileHash,
       fileSize: req.file.size,
       mimeType: req.file.mimetype || 'application/pdf',
       status: 'processing',
+      expiresAt,
     });
 
     const { pageCount, pages, previewText } = await extractPagesFromPdf(req.file.buffer);
@@ -68,12 +119,14 @@ router.post('/upload', upload.single('pdf'), async (req, res, next) => {
     );
 
     const chunkDocs = chunks.map((chunk, idx) => ({
+      ownerKey,
       documentId: docRecord._id,
       text: chunk.text,
       pageNumber: chunk.pageNumber,
       chunkIndex: chunk.chunkIndex,
       charCount: chunk.charCount,
       embedding: embeddings[idx],
+      expiresAt,
     }));
 
     await Chunk.insertMany(chunkDocs, { ordered: true });
@@ -84,12 +137,15 @@ router.post('/upload', upload.single('pdf'), async (req, res, next) => {
     docRecord.status = 'ready';
     await docRecord.save();
 
+    const quota = await getQuotaSummary(ownerKey);
+
     return res.status(201).json({
       success: true,
+      duplicate: false,
       document: docRecord,
+      quota,
     });
   } catch (err) {
-    // Rollback any partial document or chunks so failed uploads never pollute vector search
     if (docRecord?._id) {
       await Promise.allSettled([
         Chunk.deleteMany({ documentId: docRecord._id }),
@@ -102,25 +158,28 @@ router.post('/upload', upload.single('pdf'), async (req, res, next) => {
 
 /**
  * GET /api/documents
- * List uploaded PDFs sorted newest first (optional ?status=ready filter)
+ * List uploaded PDFs belonging strictly to the current user/guest session
  */
 router.get('/', async (req, res, next) => {
   try {
-    const filter = {};
+    const { ownerKey } = req.identity;
+    const filter = { ownerKey };
     if (req.query.status && ['processing', 'ready', 'failed'].includes(req.query.status)) {
       filter.status = req.query.status;
     } else {
       filter.status = 'ready';
     }
 
-    const documents = await Document.find(filter)
-      .sort({ createdAt: -1 })
-      .lean();
+    const [documents, quota] = await Promise.all([
+      Document.find(filter).sort({ createdAt: -1 }).lean(),
+      getQuotaSummary(ownerKey),
+    ]);
 
     return res.status(200).json({
       success: true,
       count: documents.length,
       documents,
+      quota,
     });
   } catch (err) {
     return next(err);
@@ -129,11 +188,13 @@ router.get('/', async (req, res, next) => {
 
 /**
  * DELETE /api/documents/:id
- * Cascade delete Document and all matching Chunk vectors
+ * Cascade delete owned Document, Chunk vectors, Conversation, and StudyArtifacts
  */
 router.delete('/:id', async (req, res, next) => {
   try {
     const { id } = req.params;
+    const { ownerKey } = req.identity;
+
     if (!mongoose.isValidObjectId(id)) {
       return res.status(400).json({
         success: false,
@@ -144,7 +205,7 @@ router.delete('/:id', async (req, res, next) => {
       });
     }
 
-    const existing = await Document.findById(id);
+    const existing = await Document.findOne({ _id: id, ownerKey });
     if (!existing) {
       return res.status(404).json({
         success: false,
@@ -155,13 +216,20 @@ router.delete('/:id', async (req, res, next) => {
       });
     }
 
-    const chunkResult = await Chunk.deleteMany({ documentId: id });
-    await Document.findByIdAndDelete(id);
+    const [chunkResult] = await Promise.all([
+      Chunk.deleteMany({ documentId: id, ownerKey }),
+      Conversation.deleteMany({ documentId: id, ownerKey }),
+      StudyArtifact.deleteMany({ documentId: id, ownerKey }),
+      Document.findByIdAndDelete(id),
+    ]);
+
+    const quota = await getQuotaSummary(ownerKey);
 
     return res.status(200).json({
       success: true,
       deletedDocumentId: id,
       deletedChunksCount: chunkResult.deletedCount || 0,
+      quota,
     });
   } catch (err) {
     return next(err);

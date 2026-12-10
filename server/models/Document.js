@@ -2,10 +2,20 @@ import mongoose from 'mongoose';
 
 const documentSchema = new mongoose.Schema(
   {
+    ownerKey: {
+      type: String,
+      required: true,
+      index: true,
+    },
     fileName: {
       type: String,
       required: true,
       trim: true,
+    },
+    fileHash: {
+      type: String,
+      default: null,
+      index: true,
     },
     fileSize: {
       type: Number,
@@ -41,14 +51,26 @@ const documentSchema = new mongoose.Schema(
       type: String,
       default: '',
     },
+    expiresAt: {
+      type: Date,
+      default: null,
+    },
   },
   {
     timestamps: true,
   }
 );
 
-documentSchema.index({ createdAt: -1 });
+documentSchema.index({ ownerKey: 1, createdAt: -1 });
 documentSchema.index({ status: 1 });
+documentSchema.index(
+  { ownerKey: 1, fileHash: 1 },
+  {
+    unique: true,
+    partialFilterExpression: { fileHash: { $type: 'string' }, status: 'ready' },
+  }
+);
+documentSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
 
 const Document = mongoose.model('Document', documentSchema);
 

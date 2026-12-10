@@ -1,9 +1,12 @@
 import 'dotenv/config';
 import express from 'express';
 import cors from 'cors';
+import cookieParser from 'cookie-parser';
 import multer from 'multer';
 import rateLimit from 'express-rate-limit';
 import { connectDB, getDbStatus } from './config/db.js';
+import { attachIdentity } from './middleware/authMiddleware.js';
+import authRoutes from './routes/authRoutes.js';
 import documentRoutes from './routes/documentRoutes.js';
 import chatRoutes from './routes/chatRoutes.js';
 
@@ -39,6 +42,7 @@ app.use(
   })
 );
 app.use(express.json({ limit: '2mb' }));
+app.use(cookieParser());
 
 const createRateLimiter = (max, message) =>
   rateLimit({
@@ -75,10 +79,11 @@ app.get('/api/health', (_req, res) => {
   });
 });
 
-// API Routes
+// API Routes (attach guest/user identity to all /api routes except /api/health)
+app.use('/api/auth', attachIdentity, authRoutes);
 app.use('/api/documents/upload', uploadLimiter);
-app.use('/api/documents', documentRoutes);
-app.use('/api/chat', chatLimiter, chatRoutes);
+app.use('/api/documents', attachIdentity, documentRoutes);
+app.use('/api/chat', attachIdentity, chatLimiter, chatRoutes);
 
 // 404 fallback for unknown API routes
 app.use('/api', (_req, res) => {

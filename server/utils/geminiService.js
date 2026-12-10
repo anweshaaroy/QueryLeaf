@@ -233,25 +233,9 @@ export function selectGroundedChunks(chunks = []) {
 }
 
 /**
- * Generates a grounded Markdown answer with inline [Page X] citations from retrieved PDF chunks.
+ * Shared builder for RAG prompt contents and formatted citation cards.
  */
-export async function generateGroundedAnswer({
-  question,
-  documentTitle,
-  chunks,
-  history = [],
-}) {
-  if (!chunks || chunks.length === 0) {
-    return {
-      answer:
-        'I could not find relevant information in this PDF to answer your question. Please try rephrasing or asking about topics covered in the document.',
-      citations: [],
-    };
-  }
-
-  const ai = getAiClient();
-  const model = process.env.GEMINI_CHAT_MODEL || DEFAULT_CHAT_MODEL;
-
+function buildRagPromptPayload({ question, documentTitle, chunks, history = [] }) {
   const contextBlocks = chunks
     .map((chunk, idx) => {
       const pct = typeof chunk.score === 'number' ? Math.round(chunk.score * 100) : 0;
@@ -293,19 +277,6 @@ export async function generateGroundedAnswer({
     ],
   };
 
-  const response = await generateContentWithRetry(ai, {
-    model,
-    contents: [...safeHistory, currentTurn],
-    config: {
-      systemInstruction,
-      temperature: 0.2,
-    },
-  });
-
-  const answerText =
-    response?.text?.trim() ||
-    'I could not generate an answer from the retrieved sections. Please try again.';
-
   const citations = chunks.map((chunk) => ({
     pageNumber: chunk.pageNumber,
     chunkIndex: chunk.chunkIndex,
@@ -314,7 +285,115 @@ export async function generateGroundedAnswer({
       chunk.text.length > 320 ? `${chunk.text.slice(0, 317).trimEnd()}...` : chunk.text,
   }));
 
+  return {
+    contents: [...safeHistory, currentTurn],
+    config: { systemInstruction, temperature: 0.2 },
+    citations,
+  };
+}
+
+/**
+ * Generates a grounded Markdown answer with inline [Page X] citations from retrieved PDF chunks.
+ */
+export async function generateGroundedAnswer({
+  question,
+  documentTitle,
+  chunks,
+  history = [],
+}) {
+  if (!chunks || chunks.length === 0) {
+    return {
+      answer:
+        'I could not find relevant information in this PDF to answer your question. Please try rephrasing or asking about topics covered in the document.',
+      citations: [],
+    };
+  }
+
+  const ai = getAiClient();
+  const model = process.env.GEMINI_CHAT_MODEL || DEFAULT_CHAT_MODEL;
+  const { contents, config, citations } = buildRagPromptPayload({
+    question,
+    documentTitle,
+    chunks,
+    history,
+  });
+
+  const response = await generateContentWithRetry(ai, { model, contents, config });
+
+  const answerText =
+    response?.text?.trim() ||
+    'I could not generate an answer from the retrieved sections. Please try again.';
+
   return { answer: answerText, citations };
+}
+
+/**
+ * Streams a grounded Markdown answer token-by-token via onToken(deltaText).
+ * Returns the complete { answer, citations }.
+ */
+export async function generateGroundedAnswerStream({
+  question,
+  documentTitle,
+  chunks,
+  history = [],
+  onToken,
+}) {
+  if (!chunks || chunks.length === 0) {
+    const fallback =
+      'I could not find relevant information in this PDF to answer your question. Please try rephrasing or asking about topics covered in the document.';
+    if (onToken) onToken(fallback);
+    return { answer: fallback, citations: [] };
+  }
+
+  const ai = getAiClient();
+  const requestedModel = process.env.GEMINI_CHAT_MODEL || DEFAULT_CHAT_MODEL;
+  const candidateModels = [
+    requestedModel,
+    ...FALLBACK_CHAT_MODELS.filter((m) => m !== requestedModel),
+  ];
+
+  const { contents, config, citations } = buildRagPromptPayload({
+    question,
+    documentTitle,
+    chunks,
+    history,
+  });
+
+  for (let mIdx = 0; mIdx < candidateModels.length; mIdx++) {
+    const model = candidateModels[mIdx];
+    try {
+      const stream = await ai.models.generateContentStream({ model, contents, config });
+      let fullText = '';
+
+      for await (const chunk of stream) {
+        const delta = chunk?.text || '';
+        if (delta) {
+          fullText += delta;
+          if (onToken) onToken(delta);
+        }
+      }
+
+      const answer =
+        fullText.trim() ||
+        'I could not generate an answer from the retrieved sections. Please try again.';
+      return { answer, citations };
+    } catch (err) {
+      const status = err?.status || err?.statusCode;
+      const msg = err?.message || '';
+      const isModelRetired =
+        status === 404 || /no longer available|not found|deprecated/i.test(msg);
+
+      if (isModelRetired && mIdx < candidateModels.length - 1) {
+        continue;
+      }
+
+      throw new GeminiServiceError(
+        msg || 'Failed to stream response via Gemini API.',
+        status === 429 ? 429 : 502,
+        'GEMINI_STREAM_FAILED'
+      );
+    }
+  }
 }
 
 const STUDY_SCHEMAS = {

@@ -2,6 +2,11 @@ import mongoose from 'mongoose';
 
 const chunkSchema = new mongoose.Schema(
   {
+    ownerKey: {
+      type: String,
+      required: true,
+      index: true,
+    },
     documentId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'Document',
@@ -36,6 +41,10 @@ const chunkSchema = new mongoose.Schema(
         message: 'Embedding must contain exactly 768 dimensions.',
       },
     },
+    expiresAt: {
+      type: Date,
+      default: null,
+    },
   },
   {
     timestamps: true,
@@ -43,6 +52,7 @@ const chunkSchema = new mongoose.Schema(
 );
 
 chunkSchema.index({ documentId: 1, chunkIndex: 1 }, { unique: true });
+chunkSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
 
 const Chunk = mongoose.model('Chunk', chunkSchema);
 
