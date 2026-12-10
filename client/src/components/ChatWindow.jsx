@@ -135,7 +135,7 @@ export default function ChatWindow({
   return (
     <main className="flex min-w-0 flex-1 flex-col bg-slate-950 bg-[radial-gradient(ellipse_at_top,rgba(16,185,129,0.06),transparent_60%)]">
       {/* Top Context Bar */}
-      <header className="flex flex-wrap items-center justify-between gap-2.5 border-b border-slate-800/80 bg-slate-900/70 px-4 py-3 backdrop-blur-md sm:px-6">
+      <header className="flex min-h-[72px] shrink-0 flex-wrap items-center justify-between gap-2.5 border-b border-slate-800/80 bg-slate-900/70 px-4 py-3 backdrop-blur-md sm:px-6">
         <div className="flex min-w-0 flex-1 items-center gap-2.5">
           <button
             type="button"
@@ -171,8 +171,13 @@ export default function ChatWindow({
                 </div>
               ) : (
                 <>
-                  <span className="truncate text-sm font-semibold text-slate-200">Workspace</span>
-                  <span className="inline-flex shrink-0 items-center gap-2 rounded-full border border-slate-800 bg-slate-950/70 px-3 py-1 text-xs font-medium text-slate-300">
+                  <div>
+                    <p className="text-[11px] font-semibold tracking-wider text-emerald-400 uppercase">
+                      QueryLeaf Portal
+                    </p>
+                    <h2 className="truncate text-base font-semibold text-slate-100">Workspace</h2>
+                  </div>
+                  <span className="inline-flex shrink-0 items-center gap-2 rounded-full border border-slate-800 bg-slate-950/70 px-3 py-1.5 text-xs font-medium text-slate-300">
                     <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
                     {documentsCount === 0
                       ? 'Ready · 0 PDFs'
@@ -265,7 +270,11 @@ export default function ChatWindow({
 
       {/* Message Stream / Empty States */}
       <div className="flex flex-1 flex-col overflow-y-auto px-4 py-6 sm:px-6">
-        <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col space-y-6">
+        <div
+          className={`mx-auto flex w-full ${
+            !hasTargetDocs ? 'max-w-4xl' : 'max-w-3xl'
+          } flex-1 flex-col space-y-6`}
+        >
           {!hasTargetDocs ? (
             <div className="my-auto rounded-2xl border border-slate-800/90 bg-slate-900/70 p-8 text-center shadow-2xl">
               <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-emerald-500/15 text-emerald-400 ring-1 ring-emerald-500/30 shadow-[0_0_24px_rgba(16,185,129,0.12)]">
@@ -583,8 +592,8 @@ export default function ChatWindow({
           </form>
         </div>
       ) : (
-        <footer className="border-t border-slate-800/80 bg-slate-900/50 px-4 py-3.5 backdrop-blur-md sm:px-6">
-          <div className="flex w-full flex-col gap-1.5 text-xs">
+        <footer className="flex min-h-[68px] shrink-0 items-center border-t border-slate-800/80 bg-slate-900/50 px-4 py-2.5 backdrop-blur-md sm:px-6">
+          <div className="flex w-full flex-col gap-1 text-xs">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2 text-slate-400">
                 <span className="inline-flex h-5 w-5 items-center justify-center rounded-md bg-emerald-500/15 text-emerald-400 ring-1 ring-emerald-500/30">

@@ -117,7 +117,7 @@ export default function Sidebar({
         }`}
       >
         {/* Brand Header */}
-        <div className="flex items-center justify-between border-b border-slate-800/80 px-4 py-4">
+        <div className="flex h-[72px] shrink-0 items-center justify-between border-b border-slate-800/80 px-4">
           <div className="flex items-center gap-3">
             <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-400 ring-1 ring-emerald-500/30">
               <Leaf className="h-5 w-5" />
@@ -184,20 +184,23 @@ export default function Sidebar({
           </div>
 
           {quota && (
-            <div className="mx-4 mb-2 space-y-1.5 rounded-lg border border-slate-800/80 bg-slate-950/50 px-3 py-2">
+            <div className="mx-4 mb-2.5 space-y-2 rounded-lg border border-slate-800/80 bg-slate-950/50 px-3 py-2.5">
+              <div className="flex items-center justify-between text-xs text-slate-400">
+                <span>
+                  PDFs: <strong className="font-mono text-slate-200">{quota.docsUsed}</strong>/{quota.docsLimit}
+                </span>
+                <span>
+                  Q&amp;A: <strong className="font-mono text-slate-200">{quota.questionsToday}</strong>/{quota.dailyLimit}
+                </span>
+                <span className={authState?.isAuthenticated ? 'font-medium text-emerald-400' : 'text-slate-400'}>
+                  {authState?.isAuthenticated ? 'Saved' : 'Guest'}
+                </span>
+              </div>
               <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-800">
                 <div
                   className="h-full rounded-full bg-emerald-500 transition-all duration-300"
                   style={{ width: `${docsPercent}%` }}
                 />
-              </div>
-              <div className="flex items-center justify-between font-mono text-xs text-slate-400">
-                <span>
-                  Q&A: <strong className="text-slate-200">{quota.questionsToday}</strong>/{quota.dailyLimit}
-                </span>
-                <span className={authState?.isAuthenticated ? 'text-emerald-400' : 'text-slate-400'}>
-                  {authState?.isAuthenticated ? 'Saved Account' : 'Guest Session'}
-                </span>
               </div>
             </div>
           )}
@@ -496,9 +499,9 @@ export default function Sidebar({
         )}
 
         {/* Account / Guest Footer */}
-        <div className="border-t border-slate-800/80 bg-slate-950/60 px-4 py-3">
+        <div className="flex min-h-[68px] shrink-0 items-center border-t border-slate-800/80 bg-slate-950/60 px-4 py-3">
           {authState?.isAuthenticated && authState?.user ? (
-            <div className="flex items-center justify-between gap-2">
+            <div className="flex w-full items-center justify-between gap-2">
               <div className="flex min-w-0 items-center gap-2.5">
                 <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-emerald-500/20 text-emerald-400">
                   <UserCheck className="h-4 w-4" />

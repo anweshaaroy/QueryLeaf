@@ -215,13 +215,15 @@ export default function Home() {
       if (isBackendOfflineError(err)) {
         setBackendOffline(true);
       }
+      const errMsg = extractErrorMessage(err, 'Failed to upload PDF.');
       setUploadState({
         uploading: false,
         indexing: false,
         progress: 0,
         fileName: '',
-        error: extractErrorMessage(err, 'Failed to upload PDF.'),
+        error: errMsg,
       });
+      showToast('error', errMsg);
     }
   };
 
