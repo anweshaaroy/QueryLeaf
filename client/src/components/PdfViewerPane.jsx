@@ -11,9 +11,70 @@ import {
 } from 'lucide-react';
 import { getDocumentPage, extractErrorMessage } from '../services/api.js';
 
+function cleanPdfText(text = '') {
+  if (!text) return '';
+  return String(text)
+    .replace(/\r\n/g, '\n')
+    // Repair hyphenated breaks across newlines or stray spaces: "op-\ntional" or "thresh- olding"
+    .replace(/([A-Za-z]{2,})-\s*\n\s*([a-z]{2,})/g, '$1$2')
+    .replace(/([a-z]{2,})-\s+([a-z]{2,})/g, '$1$2')
+    // Merge single soft line wraps inside a paragraph, keep intentional section/list breaks
+    .replace(/([^\n.!?:\]])\n(?!\s*(?:[•\-\*]|\d+[).]|[A-Z]\.|[IVX]+\.|Fig\.|Table))/g, '$1 ')
+    // Normalize horizontal spaces
+    .replace(/[ \t]{2,}/g, ' ')
+    // Repair spaced decimals/numbers: "0 . 05" -> "0.05", "1 . 2" -> "1.2"
+    .replace(/(\d)\s*\.\s*(\d)/g, '$1.$2')
+    // Trim stray spaces inside parentheses and before punctuation
+    .replace(/\(\s+/g, '(')
+    .replace(/\s+\)/g, ')')
+    .replace(/\s+([.,;:!?%])/g, '$1')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
+
+/**
+ * Merges overlapping RAG chunks back into clean, non-duplicated page text.
+ */
+function reconstructPageParagraphs(chunks = []) {
+  if (!Array.isArray(chunks) || chunks.length === 0) return [];
+
+  let merged = (chunks[0]?.text || '').trim();
+  for (let i = 1; i < chunks.length; i++) {
+    const next = (chunks[i]?.text || '').trim();
+    if (!next) continue;
+    if (!merged) {
+      merged = next;
+      continue;
+    }
+
+    // Find the longest suffix of `merged` matching a prefix of `next` (overlap removal)
+    const maxOverlap = Math.min(merged.length, next.length, 320);
+    let overlapLen = 0;
+    for (let len = maxOverlap; len >= 15; len--) {
+      if (merged.endsWith(next.slice(0, len))) {
+        overlapLen = len;
+        break;
+      }
+    }
+
+    if (overlapLen > 0) {
+      merged += next.slice(overlapLen);
+    } else {
+      merged += `\n\n${next}`;
+    }
+  }
+
+  const cleaned = cleanPdfText(merged);
+  return cleaned
+    .split(/\n{1,}/)
+    .map((p) => p.trim())
+    .filter(Boolean);
+}
+
 function highlightMatch(text, snippet) {
   if (!snippet || !text) return text;
-  const needle = snippet.replace(/\.\.\.$/, '').trim().slice(0, 64);
+  const cleanSnippet = cleanPdfText(snippet);
+  const needle = cleanSnippet.replace(/\.\.\.$/, '').trim().slice(0, 64);
   if (needle.length < 12) return text;
 
   const idx = text.toLowerCase().indexOf(needle.toLowerCase());
@@ -95,15 +156,15 @@ export default function PdfViewerPane({
         <div className="flex min-w-0 items-center gap-2">
           <FileText className="h-4 w-4 shrink-0 text-emerald-400" />
           <div className="min-w-0">
-            <h3 className="truncate text-xs font-semibold text-slate-100">
+            <h3 className="truncate text-sm font-semibold text-slate-100" title={pageData?.fileName}>
               {pageData?.fileName || 'Document Reader'}
             </h3>
-            <div className="flex items-center gap-1.5 font-mono text-[10px] text-slate-400">
+            <div className="flex items-center gap-1.5 font-mono text-xs text-slate-400">
               <span>
                 Page {currentPage} of {totalPages}
               </span>
               {pageData?.ocrApplied && (
-                <span className="inline-flex items-center gap-0.5 rounded bg-emerald-500/15 px-1.5 py-0.5 text-[9px] text-emerald-300">
+                <span className="inline-flex items-center gap-0.5 rounded bg-emerald-500/15 px-1.5 py-0.5 text-[10px] text-emerald-300">
                   <Sparkles className="h-2.5 w-2.5" />
                   OCR
                 </span>
@@ -172,23 +233,23 @@ export default function PdfViewerPane({
             {error}
           </div>
         ) : pageData?.chunks?.length > 0 ? (
-          <div className="space-y-3">
+          <div className="space-y-3.5">
             {highlightSnippet && (
-              <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3 text-[11px] leading-relaxed text-emerald-200">
-                <p className="mb-1 font-semibold tracking-wider text-emerald-400 uppercase">
+              <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3.5 text-xs leading-relaxed text-emerald-200">
+                <p className="mb-1 text-[11px] font-semibold tracking-wider text-emerald-400 uppercase">
                   Cited Snippet (Page {currentPage})
                 </p>
-                <p>“{highlightSnippet}”</p>
+                <p>“{cleanPdfText(highlightSnippet)}”</p>
               </div>
             )}
 
-            <div className="space-y-3 rounded-xl border border-slate-800 bg-slate-900/70 p-4">
-              {pageData.chunks.map((c) => (
+            <div className="space-y-3.5 rounded-xl border border-slate-800 bg-slate-900/70 p-5">
+              {reconstructPageParagraphs(pageData.chunks).map((paragraph, pIdx) => (
                 <p
-                  key={c.chunkIndex}
-                  className="text-xs leading-relaxed whitespace-pre-wrap text-slate-300"
+                  key={pIdx}
+                  className="text-[13.5px] leading-7 text-slate-200"
                 >
-                  {highlightMatch(c.text, highlightSnippet)}
+                  {highlightMatch(paragraph, highlightSnippet)}
                 </p>
               ))}
             </div>

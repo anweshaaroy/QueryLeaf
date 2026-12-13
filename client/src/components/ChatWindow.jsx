@@ -24,6 +24,8 @@ import {
   BookOpenCheck,
   ExternalLink,
   UploadCloud,
+  ChevronRight,
+  ChevronDown,
 } from 'lucide-react';
 import CitationCard from './CitationCard.jsx';
 import { exportChatAsMarkdown } from '../utils/exportUtils.js';
@@ -86,6 +88,7 @@ export default function ChatWindow({
 }) {
   const [input, setInput] = useState('');
   const [highlightedCitation, setHighlightedCitation] = useState(null);
+  const [expandedSourcesMap, setExpandedSourcesMap] = useState({});
   const [copiedMsgKey, setCopiedMsgKey] = useState(null);
   const messagesEndRef = useRef(null);
   const textareaRef = useRef(null);
@@ -527,37 +530,73 @@ export default function ChatWindow({
                     </div>
                   </div>
 
-                  {Array.isArray(msg.citations) && msg.citations.length > 0 && (
-                    <div className="pl-2">
-                      <p className="mb-2 text-[11px] font-semibold tracking-wider text-slate-500 uppercase">
-                        Sources ({msg.citations.length})
-                      </p>
-                      <div className="grid gap-2 sm:grid-cols-2">
-                        {msg.citations.map((cit, cIdx) => (
-                          <div
-                            key={`${cit.documentId ?? ''}-${cit.chunkIndex ?? cIdx}-${cit.pageNumber}`}
-                            id={`cit-${idx}-${cit.pageNumber}`}
-                          >
-                            <CitationCard
-                              citation={cit}
-                              showFileName={multiSelectMode}
-                              isHighlighted={
-                                highlightedCitation?.messageIdx === idx &&
-                                highlightedCitation?.pageNumber === cit.pageNumber
-                              }
-                              onOpenPage={(c) =>
-                                onOpenViewer?.(
-                                  c.documentId || activeDoc?._id,
-                                  c.pageNumber,
-                                  c.snippet
-                                )
-                              }
-                            />
+                  {Array.isArray(msg.citations) && msg.citations.length > 0 && (() => {
+                    const isSourcesOpen = Boolean(expandedSourcesMap[idx]);
+                    const uniquePages = [
+                      ...new Set(
+                        msg.citations
+                          .map((c) => Number(c.pageNumber))
+                          .filter((n) => Number.isFinite(n) && n > 0)
+                      ),
+                    ].sort((a, b) => a - b);
+                    const pageSummary =
+                      uniquePages.length > 0 ? ` · Page ${uniquePages.join(', ')}` : '';
+
+                    return (
+                      <div className="space-y-2.5 pl-1">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setExpandedSourcesMap((prev) => ({
+                              ...prev,
+                              [idx]: !prev[idx],
+                            }))
+                          }
+                          aria-expanded={isSourcesOpen}
+                          className="inline-flex items-center gap-1.5 rounded-lg border border-slate-800 bg-slate-900/70 px-3 py-1.5 text-xs font-medium text-slate-400 transition hover:border-emerald-500/40 hover:bg-emerald-500/10 hover:text-emerald-300"
+                        >
+                          {isSourcesOpen ? (
+                            <ChevronDown className="h-3.5 w-3.5 text-emerald-400" />
+                          ) : (
+                            <ChevronRight className="h-3.5 w-3.5 text-slate-500" />
+                          )}
+                          <span>Sources ({msg.citations.length})</span>
+                          {pageSummary && (
+                            <span className="font-mono text-[11px] text-slate-500">
+                              {pageSummary}
+                            </span>
+                          )}
+                        </button>
+
+                        {isSourcesOpen && (
+                          <div className="grid gap-2 sm:grid-cols-2">
+                            {msg.citations.map((cit, cIdx) => (
+                              <div
+                                key={`${cit.documentId ?? ''}-${cit.chunkIndex ?? cIdx}-${cit.pageNumber}`}
+                                id={`cit-${idx}-${cit.pageNumber}`}
+                              >
+                                <CitationCard
+                                  citation={cit}
+                                  showFileName={multiSelectMode}
+                                  isHighlighted={
+                                    highlightedCitation?.messageIdx === idx &&
+                                    highlightedCitation?.pageNumber === cit.pageNumber
+                                  }
+                                  onOpenPage={(c) =>
+                                    onOpenViewer?.(
+                                      c.documentId || activeDoc?._id,
+                                      c.pageNumber,
+                                      c.snippet
+                                    )
+                                  }
+                                />
+                              </div>
+                            ))}
                           </div>
-                        ))}
+                        )}
                       </div>
-                    </div>
-                  )}
+                    );
+                  })()}
                 </div>
               );
             })
