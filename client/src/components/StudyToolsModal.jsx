@@ -32,6 +32,7 @@ export default function StudyToolsModal({
   initialTab = 'summary',
   studyCache,
   onGenerate,
+  onOpenPage,
 }) {
   const [activeTab, setActiveTab] = useState(initialTab);
   const [loadingMode, setLoadingMode] = useState(null);
@@ -133,17 +134,30 @@ export default function StudyToolsModal({
     >
       <div className="flex max-h-[88vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-slate-800 bg-slate-900 shadow-2xl">
         {/* Modal Header */}
-        <div className="flex items-center justify-between border-b border-slate-800 px-5 py-4">
-          <div className="min-w-0">
+        <div className="flex items-center justify-between gap-3 border-b border-slate-800 px-5 py-4">
+          <div className="min-w-0 flex-1 pr-2">
             <h3 className="text-base font-bold text-slate-100">AI Study Tools</h3>
-            <p className="truncate text-xs text-slate-400">{activeDoc.fileName}</p>
+            <p className="truncate text-xs text-slate-400" title={activeDoc.fileName}>
+              {activeDoc.fileName}
+            </p>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex shrink-0 items-center gap-2">
+            {activeTab === 'summary' && currentData && !isLoading && (
+              <button
+                type="button"
+                onClick={() => exportSummaryAsMarkdown(activeDoc.fileName, currentData)}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs font-medium text-slate-200 transition hover:border-emerald-500/40 hover:text-emerald-300"
+                title="Export summary as Markdown"
+              >
+                <Download className="h-3.5 w-3.5" />
+                Export .md
+              </button>
+            )}
             <button
               type="button"
               disabled={isLoading}
               onClick={handleRegenerate}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs font-medium text-slate-200 hover:border-emerald-500/40 hover:text-emerald-300 disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs font-medium text-slate-200 transition hover:border-emerald-500/40 hover:text-emerald-300 disabled:opacity-50"
             >
               <RefreshCw className={`h-3.5 w-3.5 ${isLoading ? 'animate-spin' : ''}`} />
               Regenerate
@@ -217,19 +231,9 @@ export default function StudyToolsModal({
               {activeTab === 'summary' && (
                 <div className="space-y-5">
                   <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-4">
-                    <div className="flex flex-wrap items-start justify-between gap-2">
-                      <h4 className="text-base font-bold text-emerald-300">
-                        {currentData.title || activeDoc.fileName}
-                      </h4>
-                      <button
-                        type="button"
-                        onClick={() => exportSummaryAsMarkdown(activeDoc.fileName, currentData)}
-                        className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1 text-[11px] font-medium text-slate-200 hover:border-emerald-500/40 hover:text-emerald-300"
-                      >
-                        <Download className="h-3.5 w-3.5" />
-                        Export .md
-                      </button>
-                    </div>
+                    <h4 className="text-base font-bold text-emerald-300">
+                      {currentData.title || activeDoc.fileName}
+                    </h4>
                     <p className="mt-2 text-sm leading-relaxed text-slate-300">
                       {currentData.overview}
                     </p>
@@ -250,11 +254,21 @@ export default function StudyToolsModal({
                               <p className="text-sm font-semibold text-slate-100">
                                 {concept.heading}
                               </p>
-                              {concept.pageNumber && (
-                                <span className="shrink-0 rounded bg-emerald-500/15 px-1.5 py-0.5 font-mono text-[10px] text-emerald-300">
-                                  Page {concept.pageNumber}
-                                </span>
-                              )}
+                              {concept.pageNumber &&
+                                (onOpenPage ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => onOpenPage(activeDoc._id, concept.pageNumber)}
+                                    className="shrink-0 rounded bg-emerald-500/15 px-2 py-0.5 font-mono text-[11px] font-medium text-emerald-300 ring-1 ring-emerald-500/30 transition hover:bg-emerald-500/25"
+                                    title={`Open Page ${concept.pageNumber} in Split-Screen Reader`}
+                                  >
+                                    Page {concept.pageNumber}
+                                  </button>
+                                ) : (
+                                  <span className="shrink-0 rounded bg-emerald-500/15 px-2 py-0.5 font-mono text-[11px] text-emerald-300">
+                                    Page {concept.pageNumber}
+                                  </span>
+                                ))}
                             </div>
                             <p className="mt-1.5 text-xs leading-relaxed text-slate-400">
                               {concept.summary}

@@ -561,6 +561,10 @@ export default function Home() {
         initialTab={studyModal.initialTab}
         studyCache={activeStudyCache}
         onGenerate={handleGenerateStudyTool}
+        onOpenPage={(docId, pageNum) => {
+          setStudyModal((prev) => ({ ...prev, open: false }));
+          handleOpenViewer(docId, pageNum, '');
+        }}
       />
 
       <AuthModal
