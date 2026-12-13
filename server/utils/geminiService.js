@@ -408,10 +408,11 @@ function buildRagPromptPayload({
 
   const contextBlocks = chunks
     .map((chunk, idx) => {
-      const pct = typeof chunk.score === 'number' ? Math.round(chunk.score * 100) : 0;
+      const scorePart =
+        typeof chunk.score === 'number' ? ` | Relevance ${Math.round(chunk.score * 100)}%` : '';
       const docName = docNameMap[String(chunk.documentId)] || documentTitle;
       const filePart = isMultiDoc ? ` | File: ${docName}` : '';
-      return `[Source ${idx + 1}${filePart} | Page ${chunk.pageNumber} | Relevance ${pct}%]\n${chunk.text}`;
+      return `[Source ${idx + 1}${filePart} | Page ${chunk.pageNumber}${scorePart}]\n${chunk.text}`;
     })
     .join('\n\n---\n\n');
 
@@ -425,7 +426,7 @@ function buildRagPromptPayload({
       ? '2. Cite every factual claim inline using exact [Page X] notation (e.g., [Page 4]). Keep each page in its own bracket like [Page 2] [Page 3], never [Page 2, 3]. Also mention the file name clearly when distinguishing across documents.'
       : '2. Cite every factual claim inline using ONLY exact [Page X] notation (e.g., [Page 4]). Always keep each page in its own bracket like [Page 2] [Page 3], never [Page 2, 3]. Do NOT include the PDF filename inside citations or repeat "in <filename>.pdf" after citations.',
     '3. If the provided excerpts do not contain enough information to answer the question, state clearly that the document(s) do not mention or provide enough detail on that topic.',
-    '4. Be clear, concise, and structure multi-part answers using Markdown bullet points or bold key terms.',
+    '4. Be clear, thorough, and well-structured using Markdown headings (###), bullet points, and bold key terms. For broad summary or document-structure questions, cover every section present in the excerpts in detail (overview, structure/methodology, key findings & numbers, limitations, and conclusions).',
   ].join('\n');
 
   const safeHistory = Array.isArray(history)

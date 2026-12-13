@@ -23,7 +23,39 @@ const router = express.Router();
 
 const ALLOWED_STUDY_MODES = ['summary', 'flashcards', 'quiz'];
 const MAX_STUDY_CONTEXT_CHUNKS = 24;
+const MAX_SUMMARY_CHAT_CHUNKS = 16;
 const MAX_MULTI_DOC_COUNT = 5;
+
+function isBroadSummaryQuestion(question = '') {
+  const q = String(question).trim();
+  // Skip full-document sampling if user targets a specific page (e.g. "summarize page 3")
+  if (/\bpage\s*\d+\b/i.test(q)) return false;
+  return /\b(summarize|summary|overview|structure|main arguments|key arguments|entire document|whole document|full document|all sections|document outline)\b/i.test(
+    q
+  );
+}
+
+async function retrieveContextChunksForQuestion({ docIds, isMultiDoc, question }) {
+  // For broad single-PDF summary/structure questions, sample evenly across all pages
+  // so no middle sections are skipped and no embedding API quota is consumed.
+  if (!isMultiDoc && isBroadSummaryQuestion(question)) {
+    const allChunks = await Chunk.find({ documentId: docIds[0] })
+      .sort({ chunkIndex: 1 })
+      .select('text pageNumber chunkIndex documentId')
+      .lean();
+
+    if (allChunks.length > 0) {
+      return sampleRepresentativeChunks(allChunks, MAX_SUMMARY_CHAT_CHUNKS);
+    }
+  }
+
+  const [queryVector] = await generateEmbeddings([question], {
+    taskType: 'RETRIEVAL_QUERY',
+  });
+  const topK = isMultiDoc ? 8 : 6;
+  const rawChunks = await retrieveRelevantChunks(docIds, queryVector, topK);
+  return selectGroundedChunks(rawChunks);
+}
 
 function sampleRepresentativeChunks(allChunks, maxCount = MAX_STUDY_CONTEXT_CHUNKS) {
   if (allChunks.length <= maxCount) return allChunks;
@@ -196,13 +228,11 @@ router.post('/ask', async (req, res, next) => {
     );
     await assertCanAskQuestion(ownerKey);
 
-    const [queryVector] = await generateEmbeddings([cleanQuestion], {
-      taskType: 'RETRIEVAL_QUERY',
+    const groundedChunks = await retrieveContextChunksForQuestion({
+      docIds,
+      isMultiDoc,
+      question: cleanQuestion,
     });
-
-    const topK = isMultiDoc ? 8 : 6;
-    const rawChunks = await retrieveRelevantChunks(docIds, queryVector, topK);
-    const groundedChunks = selectGroundedChunks(rawChunks);
 
     const { answer, citations } = await generateGroundedAnswer({
       question: cleanQuestion,
@@ -269,13 +299,11 @@ router.post('/ask-stream', async (req, res, next) => {
     };
 
     try {
-      const [queryVector] = await generateEmbeddings([cleanQuestion], {
-        taskType: 'RETRIEVAL_QUERY',
+      const groundedChunks = await retrieveContextChunksForQuestion({
+        docIds,
+        isMultiDoc,
+        question: cleanQuestion,
       });
-
-      const topK = isMultiDoc ? 8 : 6;
-      const rawChunks = await retrieveRelevantChunks(docIds, queryVector, topK);
-      const groundedChunks = selectGroundedChunks(rawChunks);
 
       const { answer, citations } = await generateGroundedAnswerStream({
         question: cleanQuestion,
