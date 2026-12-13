@@ -58,11 +58,13 @@ export default function Sidebar({
   const [tagDraft, setTagDraft] = useState('');
 
   const availableTags = useMemo(() => {
-    const tags = new Set(['All']);
+    const customTags = new Set();
     for (const d of documents) {
-      tags.add(d.folderTag || 'General');
+      if (d.folderTag && d.folderTag !== 'General') {
+        customTags.add(d.folderTag);
+      }
     }
-    return [...tags];
+    return customTags.size > 0 ? ['All', ...customTags] : [];
   }, [documents]);
 
   const filteredDocuments = useMemo(() => {
@@ -341,63 +343,66 @@ export default function Sidebar({
                         </span>
                       </div>
 
-                      {/* Course / Folder Tag + OCR Badge */}
-                      <div
-                        className="mt-1.5 flex flex-wrap items-center gap-1.5"
-                        onClick={(e) => e.stopPropagation()}
-                      >
-                        {editingTagId === doc._id ? (
-                          <form
-                            onSubmit={(e) => handleSaveTag(e, doc._id)}
-                            className="flex items-center gap-1"
-                          >
-                            <input
-                              type="text"
-                              autoFocus
-                              maxLength={32}
-                              value={tagDraft}
-                              onChange={(e) => setTagDraft(e.target.value)}
-                              className="w-28 rounded border border-emerald-500/50 bg-slate-950 px-2 py-0.5 text-xs text-slate-100 focus:outline-none"
-                              placeholder="e.g. CS527"
-                            />
-                            <button
-                              type="submit"
-                              className="rounded bg-emerald-500/20 p-0.5 text-emerald-300 hover:bg-emerald-500/30"
-                              aria-label="Save tag"
-                            >
-                              <Check className="h-3 w-3" />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => setEditingTagId(null)}
-                              className="rounded bg-slate-800 p-0.5 text-slate-400"
-                              aria-label="Cancel tag edit"
-                            >
-                              <X className="h-3 w-3" />
-                            </button>
-                          </form>
-                        ) : (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setEditingTagId(doc._id);
-                              setTagDraft(docTag);
-                            }}
-                            className="inline-flex items-center gap-1 rounded bg-slate-800/80 px-2 py-0.5 text-[11px] font-medium text-slate-300 hover:bg-slate-700 hover:text-emerald-300"
-                            title="Click to change course/folder tag"
-                          >
-                            <Tag className="h-3 w-3 text-emerald-400" />
-                            {docTag}
-                          </button>
-                        )}
+                      {/* Optional Custom Course Tag + OCR Badge */}
+                      {(docTag !== 'General' || doc.ocrApplied) && (
+                        <div
+                          className="mt-1.5 flex flex-wrap items-center gap-1.5"
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          {docTag !== 'General' &&
+                            (editingTagId === doc._id ? (
+                              <form
+                                onSubmit={(e) => handleSaveTag(e, doc._id)}
+                                className="flex items-center gap-1"
+                              >
+                                <input
+                                  type="text"
+                                  autoFocus
+                                  maxLength={32}
+                                  value={tagDraft}
+                                  onChange={(e) => setTagDraft(e.target.value)}
+                                  className="w-28 rounded border border-emerald-500/50 bg-slate-950 px-2 py-0.5 text-xs text-slate-100 focus:outline-none"
+                                  placeholder="e.g. CS527"
+                                />
+                                <button
+                                  type="submit"
+                                  className="rounded bg-emerald-500/20 p-0.5 text-emerald-300 hover:bg-emerald-500/30"
+                                  aria-label="Save tag"
+                                >
+                                  <Check className="h-3 w-3" />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setEditingTagId(null)}
+                                  className="rounded bg-slate-800 p-0.5 text-slate-400"
+                                  aria-label="Cancel tag edit"
+                                >
+                                  <X className="h-3 w-3" />
+                                </button>
+                              </form>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setEditingTagId(doc._id);
+                                  setTagDraft(docTag);
+                                }}
+                                className="inline-flex items-center gap-1 rounded bg-slate-800/80 px-2 py-0.5 text-[11px] font-medium text-slate-300 hover:bg-slate-700 hover:text-emerald-300"
+                                title="Click to change course/folder tag"
+                              >
+                                <Tag className="h-3 w-3 text-emerald-400" />
+                                {docTag}
+                              </button>
+                            ))}
 
-                        {doc.ocrApplied && (
-                          <span className="inline-flex items-center gap-0.5 rounded bg-emerald-500/15 px-1.5 py-0.5 font-mono text-[11px] text-emerald-300">
-                            <Sparkles className="h-2.5 w-2.5" />
-                            OCR
-                          </span>
-                        )}
-                      </div>
+                          {doc.ocrApplied && (
+                            <span className="inline-flex items-center gap-0.5 rounded bg-emerald-500/15 px-1.5 py-0.5 font-mono text-[11px] text-emerald-300">
+                              <Sparkles className="h-2.5 w-2.5" />
+                              OCR
+                            </span>
+                          )}
+                        </div>
+                      )}
                     </div>
 
                     <div
