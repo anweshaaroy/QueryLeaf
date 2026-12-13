@@ -616,7 +616,7 @@ export default function ChatWindow({
       {/* Sticky Composer (Active Chat) or Compact Portal Footer (Welcome State) */}
       {hasTargetDocs ? (
         <>
-          <div className="flex min-h-[108px] shrink-0 items-center border-t border-slate-800/80 bg-slate-900/70 px-4 py-3 backdrop-blur-md sm:px-6">
+          <div className="flex min-h-[108px] shrink-0 items-center border-t border-slate-800/80 px-4 py-3 sm:px-6">
             <form onSubmit={handleSubmit} className="mx-auto w-full max-w-3xl">
               <div className="flex items-end gap-2 rounded-2xl border border-slate-700/80 bg-slate-950/90 p-2 focus-within:border-emerald-500/60 focus-within:ring-1 focus-within:ring-emerald-500/30">
                 <textarea
