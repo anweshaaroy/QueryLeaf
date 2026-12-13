@@ -234,7 +234,7 @@ export default function StudyToolsModal({
                     <h4 className="text-base font-bold text-emerald-300">
                       {currentData.title || activeDoc.fileName}
                     </h4>
-                    <p className="mt-2 text-sm leading-relaxed text-slate-300">
+                    <p className="mt-2.5 text-sm leading-relaxed whitespace-pre-line text-slate-300">
                       {currentData.overview}
                     </p>
                   </div>

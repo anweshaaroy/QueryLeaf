@@ -335,12 +335,10 @@ export default function Sidebar({
                       >
                         {doc.fileName}
                       </p>
-                      <div className="mt-1 flex flex-wrap items-center gap-1.5 font-mono text-xs text-slate-400">
-                        <span>{doc.pageCount || 0}p</span>
-                        <span>·</span>
-                        <span>{doc.chunkCount || 0} chunks</span>
-                        <span>·</span>
-                        <span>{formatBytes(doc.fileSize)}</span>
+                      <div className="mt-1 font-mono text-xs text-slate-400">
+                        <span>
+                          {doc.pageCount || 0} {doc.pageCount === 1 ? 'page' : 'pages'}
+                        </span>
                       </div>
 
                       {/* Course / Folder Tag + OCR Badge */}
