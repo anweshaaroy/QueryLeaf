@@ -194,9 +194,9 @@ export default function AuthModal({
                 {issuedRecovery
                   ? issuedRecovery.title
                   : mode === 'login'
-                    ? 'Sign In to QueryLeaf'
+                    ? 'Sign In'
                     : mode === 'register'
-                      ? 'Create QueryLeaf Account'
+                      ? 'Create Account'
                       : 'Reset Password'}
               </h3>
               {issuedRecovery && (
@@ -322,7 +322,7 @@ export default function AuthModal({
                       minLength={2}
                       value={name}
                       onChange={(e) => setName(e.target.value)}
-                      placeholder="Anwesha Roy"
+                      placeholder="Your full name"
                       className="w-full rounded-xl border border-slate-700 bg-slate-950 py-3 pr-3.5 pl-10 text-[15px] text-slate-100 placeholder-slate-500 focus:border-emerald-500 focus:outline-none"
                     />
                   </div>

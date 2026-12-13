@@ -398,11 +398,8 @@ export default function ChatWindow({
                 <h3 className="text-xl font-bold text-slate-100">
                   {multiSelectMode
                     ? `Ask across ${selectedDocs.length} selected PDFs`
-                    : `Ask anything about ${activeDoc.fileName}`}
+                    : 'Ask anything about this PDF'}
                 </h3>
-                <p className="mt-1.5 text-xs text-slate-400">
-                  Click any <code className="font-mono text-emerald-400">[Page X]</code> pill in the answer to open the Split-Screen Page Reader.
-                </p>
               </div>
               <div className="grid gap-3 sm:grid-cols-3">
                 {promptsToShow.map((prompt) => (
@@ -662,7 +659,7 @@ export default function ChatWindow({
                 <span>new line</span>
               </span>
               <span className="text-[11px] sm:text-xs">
-                Verify answers using clickable page citations
+                AI can make mistakes. Verify page citations.
               </span>
             </div>
           </div>
