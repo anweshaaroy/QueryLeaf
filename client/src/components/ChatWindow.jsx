@@ -1,5 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import ReactMarkdown from 'react-markdown';
+import remarkMath from 'remark-math';
+import rehypeKatex from 'rehype-katex';
+import 'katex/dist/katex.min.css';
 import {
   Send,
   Sparkles,
@@ -37,8 +40,31 @@ const MULTI_STARTER_PROMPTS = [
   'Summarize important points from each selected PDF with citations.',
 ];
 
-function linkifyPageCitations(markdownText = '') {
-  return markdownText.replace(/\[Page\s+(\d+)\]/gi, (_, page) => `[Page ${page}](#page-${page})`);
+function linkifyPageCitations(markdownText = '', activeFileName = '') {
+  if (!markdownText) return '';
+  let cleaned = markdownText;
+
+  // Convert [filename.pdf, Page 3, 6] or [Pages? 3, 4, 6] into individual clickable [Page X](#page-X) pills
+  cleaned = cleaned.replace(
+    /\[(?:[^\]\n]*?\.pdf,\s*)?Pages?\s+([\d,\s]+)\]/gi,
+    (match, pageList) => {
+      const pages = pageList
+        .split(/[\s,]+/)
+        .map((p) => p.trim())
+        .filter((p) => /^\d+$/.test(p));
+      if (pages.length === 0) return match;
+      return pages.map((page) => `[Page ${page}](#page-${page})`).join(' ');
+    }
+  );
+
+  // In single-PDF chats, strip repetitive " in filename.pdf" following citations
+  if (activeFileName) {
+    const escapedName = activeFileName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const inFileRegex = new RegExp(`\\s+in\\s+[*_\`]*${escapedName}[*_\`]*`, 'gi');
+    cleaned = cleaned.replace(inFileRegex, '');
+  }
+
+  return cleaned;
 }
 
 export default function ChatWindow({
@@ -458,8 +484,10 @@ export default function ChatWindow({
                       )}
                     </div>
 
-                    <div className="prose prose-invert prose-sm max-w-none space-y-2.5 text-sm leading-relaxed text-slate-200 [&_code]:rounded [&_code]:bg-slate-800 [&_code]:px-1.5 [&_code]:py-0.5 [&_code]:font-mono [&_code]:text-xs [&_li]:ml-4 [&_ol]:list-decimal [&_strong]:text-slate-100 [&_ul]:list-disc">
+                    <div className="prose prose-invert prose-sm max-w-none space-y-2.5 text-sm leading-relaxed text-slate-200 [&_code]:rounded [&_code]:bg-slate-800 [&_code]:px-1.5 [&_code]:py-0.5 [&_code]:font-mono [&_code]:text-xs [&_.katex-display]:my-3 [&_.katex-display]:overflow-x-auto [&_.katex]:text-slate-100 [&_li]:ml-4 [&_ol]:list-decimal [&_strong]:text-slate-100 [&_ul]:list-disc">
                       <ReactMarkdown
+                        remarkPlugins={[remarkMath]}
+                        rehypePlugins={[rehypeKatex]}
                         components={{
                           a: ({ href, children, ...props }) => {
                             if (href?.startsWith('#page-')) {
@@ -491,7 +519,10 @@ export default function ChatWindow({
                           },
                         }}
                       >
-                        {linkifyPageCitations(msg.content)}
+                        {linkifyPageCitations(
+                          msg.content,
+                          multiSelectMode ? '' : activeDoc?.fileName || ''
+                        )}
                       </ReactMarkdown>
                     </div>
                   </div>
