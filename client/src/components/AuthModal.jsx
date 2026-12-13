@@ -184,13 +184,13 @@ export default function AuthModal({
     >
       <div className="w-full max-w-lg overflow-hidden rounded-2xl border border-slate-800 bg-slate-900 shadow-2xl">
         {/* Header */}
-        <div className="flex items-center justify-between border-b border-slate-800 px-7 pt-6 pb-6">
-          <div className="flex items-center gap-3.5">
-            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-400 ring-1 ring-emerald-500/30">
+        <div className="flex items-center justify-between border-b border-slate-800 px-5 py-4 sm:px-7 sm:py-6">
+          <div className="flex items-center gap-3 sm:gap-3.5">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-400 ring-1 ring-emerald-500/30 sm:h-11 sm:w-11">
               <Leaf className="h-5 w-5" />
             </div>
             <div>
-              <h3 className="text-[22px] leading-tight font-bold tracking-tight text-slate-100">
+              <h3 className="text-lg leading-tight font-bold tracking-tight text-slate-100 sm:text-[22px]">
                 {issuedRecovery
                   ? issuedRecovery.title
                   : mode === 'login'
@@ -406,10 +406,6 @@ export default function AuthModal({
                     ? 'Create Account'
                     : 'Reset Password'}
               </button>
-
-              <p className="border-t border-slate-800/80 pt-3 text-center text-xs text-slate-500">
-                Secured with bcrypt hashing &amp; HttpOnly JWT session cookies
-              </p>
             </form>
           </>
         )}

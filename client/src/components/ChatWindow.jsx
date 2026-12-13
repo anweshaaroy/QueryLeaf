@@ -258,29 +258,29 @@ export default function ChatWindow({
                 <button
                   type="button"
                   onClick={() => onOpenStudyTools('summary')}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700/80 bg-slate-800/70 px-2.5 py-1.5 text-xs font-medium text-slate-200 transition hover:border-emerald-500/40 hover:bg-emerald-500/10 hover:text-emerald-300"
+                  className="hidden items-center gap-1.5 rounded-lg border border-slate-700/80 bg-slate-800/70 px-2.5 py-1.5 text-xs font-medium text-slate-200 transition hover:border-emerald-500/40 hover:bg-emerald-500/10 hover:text-emerald-300 sm:inline-flex"
                   title="Open AI Summary"
                 >
                   <BookOpen className="h-3.5 w-3.5 text-emerald-400" />
-                  <span className="hidden sm:inline">Summary</span>
+                  <span>Summary</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => onOpenStudyTools('flashcards')}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700/80 bg-slate-800/70 px-2.5 py-1.5 text-xs font-medium text-slate-200 transition hover:border-emerald-500/40 hover:bg-emerald-500/10 hover:text-emerald-300"
+                  className="hidden items-center gap-1.5 rounded-lg border border-slate-700/80 bg-slate-800/70 px-2.5 py-1.5 text-xs font-medium text-slate-200 transition hover:border-emerald-500/40 hover:bg-emerald-500/10 hover:text-emerald-300 sm:inline-flex"
                   title="Open AI Flashcards"
                 >
                   <Layers className="h-3.5 w-3.5 text-emerald-400" />
-                  <span className="hidden sm:inline">Flashcards</span>
+                  <span>Flashcards</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => onOpenStudyTools('quiz')}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700/80 bg-slate-800/70 px-2.5 py-1.5 text-xs font-medium text-slate-200 transition hover:border-emerald-500/40 hover:bg-emerald-500/10 hover:text-emerald-300"
+                  className="hidden items-center gap-1.5 rounded-lg border border-slate-700/80 bg-slate-800/70 px-2.5 py-1.5 text-xs font-medium text-slate-200 transition hover:border-emerald-500/40 hover:bg-emerald-500/10 hover:text-emerald-300 sm:inline-flex"
                   title="Open AI Quiz"
                 >
                   <HelpCircle className="h-3.5 w-3.5 text-emerald-400" />
-                  <span className="hidden sm:inline">Quiz</span>
+                  <span>Quiz</span>
                 </button>
               </>
             )}
@@ -648,9 +648,9 @@ export default function ChatWindow({
               </div>
             </form>
           </div>
-          <div className="flex min-h-[68px] shrink-0 items-center border-t border-slate-800/80 bg-slate-950/60 px-4 py-2.5 backdrop-blur-md sm:px-6">
-            <div className="flex w-full flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
-              <span className="flex items-center gap-1.5">
+          <div className="flex min-h-[40px] shrink-0 items-center border-t border-slate-800/80 bg-slate-950/60 px-4 py-2 backdrop-blur-md sm:min-h-[68px] sm:px-6 sm:py-2.5">
+            <div className="flex w-full items-center justify-center gap-2 text-xs text-slate-500 sm:justify-between">
+              <span className="hidden items-center gap-1.5 sm:flex">
                 <kbd className="rounded border border-slate-700/80 bg-slate-800/80 px-1.5 py-0.5 font-mono text-[11px] text-slate-300">
                   Enter
                 </kbd>
@@ -661,30 +661,32 @@ export default function ChatWindow({
                 </kbd>
                 <span>new line</span>
               </span>
-              <span>Verify answers using clickable page citations</span>
+              <span className="text-[11px] sm:text-xs">
+                Verify answers using clickable page citations
+              </span>
             </div>
           </div>
         </>
       ) : (
-        <footer className="flex min-h-[68px] shrink-0 items-center border-t border-slate-800/80 bg-slate-900/50 px-4 py-2.5 backdrop-blur-md sm:px-6">
+        <footer className="flex min-h-[48px] shrink-0 items-center border-t border-slate-800/80 bg-slate-900/50 px-4 py-2.5 backdrop-blur-md sm:min-h-[68px] sm:px-6">
           <div className="flex w-full flex-col gap-1 text-xs">
-            <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2 text-slate-400">
                 <span className="inline-flex h-5 w-5 items-center justify-center rounded-md bg-emerald-500/15 text-emerald-400 ring-1 ring-emerald-500/30">
                   <Leaf className="h-3 w-3" />
                 </span>
                 <span className="font-semibold text-slate-200">QueryLeaf</span>
-                <span className="text-slate-600">·</span>
-                <span>AI Research Workspace</span>
+                <span className="hidden text-slate-600 sm:inline">·</span>
+                <span className="hidden sm:inline">AI Research Workspace</span>
               </div>
 
-              <div className="flex flex-wrap items-center gap-2 text-slate-400">
-                <span>Vector Search</span>
-                <span className="text-slate-700">·</span>
-                <span>Gemini AI</span>
-                <span className="text-slate-700">·</span>
-                <span>MongoDB Atlas</span>
-                <span className="text-slate-700">·</span>
+              <div className="flex items-center gap-2 text-slate-400">
+                <span className="hidden sm:inline">Vector Search</span>
+                <span className="hidden text-slate-700 sm:inline">·</span>
+                <span className="hidden sm:inline">Gemini AI</span>
+                <span className="hidden text-slate-700 sm:inline">·</span>
+                <span className="hidden sm:inline">MongoDB Atlas</span>
+                <span className="hidden text-slate-700 sm:inline">·</span>
                 <a
                   href="https://github.com/anweshaaroy/QueryLeaf"
                   target="_blank"
@@ -694,10 +696,14 @@ export default function ChatWindow({
                   GitHub
                   <ExternalLink className="h-3 w-3" />
                 </a>
+                <span className="text-slate-700 sm:hidden">·</span>
+                <span className="text-[11px] text-slate-500 sm:hidden">
+                  © {new Date().getFullYear()}
+                </span>
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
+            <div className="hidden items-center justify-between gap-2 text-[11px] text-slate-500 sm:flex">
               <span>
                 Grounded in your uploaded PDFs — verify key answers using clickable page citations.
               </span>
