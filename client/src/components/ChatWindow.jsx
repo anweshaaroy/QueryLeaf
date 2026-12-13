@@ -484,11 +484,58 @@ export default function ChatWindow({
                       )}
                     </div>
 
-                    <div className="prose prose-invert prose-sm max-w-none space-y-2.5 text-sm leading-relaxed text-slate-200 [&_code]:rounded [&_code]:bg-slate-800 [&_code]:px-1.5 [&_code]:py-0.5 [&_code]:font-mono [&_code]:text-xs [&_.katex-display]:my-3 [&_.katex-display]:overflow-x-auto [&_.katex]:text-slate-100 [&_li]:ml-4 [&_ol]:list-decimal [&_strong]:text-slate-100 [&_ul]:list-disc">
+                    <div className="max-w-none text-sm leading-relaxed text-slate-200 [&_code]:rounded [&_code]:bg-slate-800 [&_code]:px-1.5 [&_code]:py-0.5 [&_code]:font-mono [&_code]:text-xs [&_.katex-display]:my-3 [&_.katex-display]:overflow-x-auto [&_.katex]:text-slate-100">
                       <ReactMarkdown
                         remarkPlugins={[remarkMath]}
                         rehypePlugins={[rehypeKatex]}
                         components={{
+                          h1: ({ children }) => (
+                            <h3 className="mt-5 mb-2 border-b border-slate-800/80 pb-1.5 text-base font-bold tracking-tight text-emerald-300 first:mt-0">
+                              {children}
+                            </h3>
+                          ),
+                          h2: ({ children }) => (
+                            <h3 className="mt-5 mb-2 border-b border-slate-800/80 pb-1.5 text-[15px] font-bold tracking-tight text-emerald-300 first:mt-0">
+                              {children}
+                            </h3>
+                          ),
+                          h3: ({ children }) => (
+                            <h4 className="mt-4 mb-2 border-b border-slate-800/70 pb-1 text-[15px] font-semibold tracking-tight text-emerald-300 first:mt-0">
+                              {children}
+                            </h4>
+                          ),
+                          h4: ({ children }) => (
+                            <h5 className="mt-3 mb-1.5 text-sm font-semibold text-slate-100 first:mt-0">
+                              {children}
+                            </h5>
+                          ),
+                          p: ({ children }) => (
+                            <p className="my-2.5 leading-relaxed text-slate-200 first:mt-0 last:mb-0">
+                              {children}
+                            </p>
+                          ),
+                          ul: ({ children }) => (
+                            <ul className="my-2.5 list-disc space-y-2 pl-5 marker:text-emerald-400">
+                              {children}
+                            </ul>
+                          ),
+                          ol: ({ children }) => (
+                            <ol className="my-2.5 list-decimal space-y-2 pl-5 marker:font-semibold marker:text-emerald-400">
+                              {children}
+                            </ol>
+                          ),
+                          li: ({ children }) => (
+                            <li className="leading-relaxed text-slate-200">{children}</li>
+                          ),
+                          strong: ({ children }) => (
+                            <strong className="font-semibold text-white">{children}</strong>
+                          ),
+                          hr: () => <hr className="my-4 border-slate-800/70" />,
+                          blockquote: ({ children }) => (
+                            <blockquote className="my-3 border-l-2 border-emerald-500/50 bg-slate-950/40 px-3.5 py-2 text-slate-300 italic">
+                              {children}
+                            </blockquote>
+                          ),
                           a: ({ href, children, ...props }) => {
                             if (href?.startsWith('#page-')) {
                               const pageNum = Number(href.replace('#page-', ''));
