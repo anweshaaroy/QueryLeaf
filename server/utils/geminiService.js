@@ -423,8 +423,8 @@ function buildRagPromptPayload({
     'Rules you MUST follow strictly:',
     '1. Answer ONLY using facts explicitly present in the provided PDF source excerpts below. Do NOT use outside knowledge or invent facts.',
     isMultiDoc
-      ? '2. Cite every factual claim inline using exact [Page X] notation (e.g., [Page 4]). Keep each page in its own bracket like [Page 2] [Page 3], never [Page 2, 3]. Also mention the file name clearly when distinguishing across documents.'
-      : '2. Cite every factual claim inline using ONLY exact [Page X] notation (e.g., [Page 4]). Always keep each page in its own bracket like [Page 2] [Page 3], never [Page 2, 3]. Do NOT include the PDF filename inside citations or repeat "in <filename>.pdf" after citations.',
+      ? '2. Cite every factual claim inline using exact [Page X] notation (e.g., [Page 4]) ONLY from the Source headers above—never invent a page number. Keep each page in its own bracket like [Page 2] [Page 3], never [Page 2, 3]. Also mention the file name clearly when distinguishing across documents.'
+      : '2. Cite every factual claim inline using ONLY exact [Page X] notation (e.g., [Page 4]) that appears in the Source headers above—never invent or cite a page number not present in those headers. Always keep each page in its own bracket like [Page 2] [Page 3], never [Page 2, 3]. Do NOT include the PDF filename inside citations or repeat "in <filename>.pdf" after citations.',
     '3. If the provided excerpts do not contain enough information to answer the question, state clearly that the document(s) do not mention or provide enough detail on that topic.',
     '4. Be clear, thorough, and well-structured using Markdown headings (###), bullet points, and bold key terms. For broad summary or document-structure questions, cover every section present in the excerpts in detail (overview, structure/methodology, key findings & numbers, limitations, and conclusions).',
   ].join('\n');
