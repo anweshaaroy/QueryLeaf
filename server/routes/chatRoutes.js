@@ -22,7 +22,7 @@ import {
 const router = express.Router();
 
 const ALLOWED_STUDY_MODES = ['summary', 'flashcards', 'quiz'];
-const MAX_STUDY_CONTEXT_CHUNKS = 24;
+const MAX_STUDY_CONTEXT_CHUNKS = 48;
 const MAX_SUMMARY_CHAT_CHUNKS = 16;
 const MAX_MULTI_DOC_COUNT = 5;
 

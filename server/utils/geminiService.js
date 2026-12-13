@@ -685,7 +685,7 @@ export async function generateStudyTools({
 
   const modePrompt =
     mode === 'summary'
-      ? `Create a comprehensive, well-structured study summary for "${documentTitle}". Include a concise overview, 4-8 key concepts (each grounded with its accurate pageNumber), and 4-6 actionable takeaways.`
+      ? `Create a comprehensive, detailed whole-document study summary for "${documentTitle}". Write "overview" as 2-3 clear paragraphs (separated by blank lines) covering the core problem/objective, methodology/architecture, key quantitative results with exact numbers, and overall conclusions. Include 6-8 detailed "keyConcepts" spanning the entire document from start to finish (each 2-4 sentences with exact metrics/details where available and grounded with its accurate pageNumber), and 6-8 thorough "takeaways" covering findings, trade-offs, limitations, and future work/recommendations.`
       : mode === 'flashcards'
         ? `Create exactly ${count} high-value study flashcards for "${documentTitle}". Each card must have a clear question/prompt on "front", a concise accurate answer on "back", and the exact "pageNumber" where it appears.`
         : `Create exactly ${count} multiple-choice quiz questions for "${documentTitle}". Each question must have exactly 4 distinct options, a zero-based "correctIndex" (0 to 3), a clear "explanation", and the exact "pageNumber" reference.`;
