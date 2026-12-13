@@ -456,8 +456,8 @@ export default function Sidebar({
 
         {/* Study Tools Quick Launchers — shown once a document is active */}
         {activeDoc && !multiSelectMode && (
-          <div className="border-t border-slate-800/80 bg-slate-900/95 p-3.5">
-            <p className="mb-2.5 text-xs font-semibold tracking-wider text-slate-400 uppercase">
+          <div className="flex h-[108px] shrink-0 flex-col justify-center border-t border-slate-800/80 bg-slate-900/95 px-3.5 py-2.5">
+            <p className="mb-2 text-xs font-semibold tracking-wider text-slate-400 uppercase">
               AI Study Tools
             </p>
             <div className="grid grid-cols-3 gap-2">
@@ -467,7 +467,7 @@ export default function Sidebar({
                   onOpenStudyTools('summary');
                   onCloseMobile?.();
                 }}
-                className="flex flex-col items-center gap-1.5 rounded-lg border border-slate-800 bg-slate-950/60 px-2 py-2.5 text-xs font-medium text-slate-300 transition hover:border-emerald-500/40 hover:bg-emerald-500/10 hover:text-emerald-300"
+                className="flex flex-col items-center gap-1 rounded-lg border border-slate-800 bg-slate-950/60 px-2 py-2 text-xs font-medium text-slate-300 transition hover:border-emerald-500/40 hover:bg-emerald-500/10 hover:text-emerald-300"
               >
                 <BookOpen className="h-4 w-4 text-emerald-400" />
                 Summary
@@ -478,7 +478,7 @@ export default function Sidebar({
                   onOpenStudyTools('flashcards');
                   onCloseMobile?.();
                 }}
-                className="flex flex-col items-center gap-1.5 rounded-lg border border-slate-800 bg-slate-950/60 px-2 py-2.5 text-xs font-medium text-slate-300 transition hover:border-emerald-500/40 hover:bg-emerald-500/10 hover:text-emerald-300"
+                className="flex flex-col items-center gap-1 rounded-lg border border-slate-800 bg-slate-950/60 px-2 py-2 text-xs font-medium text-slate-300 transition hover:border-emerald-500/40 hover:bg-emerald-500/10 hover:text-emerald-300"
               >
                 <Layers className="h-4 w-4 text-emerald-400" />
                 Flashcards
@@ -489,7 +489,7 @@ export default function Sidebar({
                   onOpenStudyTools('quiz');
                   onCloseMobile?.();
                 }}
-                className="flex flex-col items-center gap-1.5 rounded-lg border border-slate-800 bg-slate-950/60 px-2 py-2.5 text-xs font-medium text-slate-300 transition hover:border-emerald-500/40 hover:bg-emerald-500/10 hover:text-emerald-300"
+                className="flex flex-col items-center gap-1 rounded-lg border border-slate-800 bg-slate-950/60 px-2 py-2 text-xs font-medium text-slate-300 transition hover:border-emerald-500/40 hover:bg-emerald-500/10 hover:text-emerald-300"
               >
                 <HelpCircle className="h-4 w-4 text-emerald-400" />
                 Quiz
@@ -499,7 +499,7 @@ export default function Sidebar({
         )}
 
         {/* Account / Guest Footer */}
-        <div className="flex min-h-[68px] shrink-0 items-center border-t border-slate-800/80 bg-slate-950/60 px-4 py-3">
+        <div className="flex h-[68px] shrink-0 items-center border-t border-slate-800/80 bg-slate-950/60 px-4 py-3">
           {authState?.isAuthenticated && authState?.user ? (
             <div className="flex w-full items-center justify-between gap-2">
               <div className="flex min-w-0 items-center gap-2.5">

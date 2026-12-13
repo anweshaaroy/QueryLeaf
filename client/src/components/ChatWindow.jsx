@@ -545,37 +545,41 @@ export default function ChatWindow({
 
       {/* Sticky Composer (Active Chat) or Compact Portal Footer (Welcome State) */}
       {hasTargetDocs ? (
-        <div className="border-t border-slate-800/80 bg-slate-900/70 px-4 py-3 backdrop-blur-md sm:px-6">
-          <form onSubmit={handleSubmit} className="mx-auto max-w-3xl">
-            <div className="flex items-end gap-2 rounded-2xl border border-slate-700/80 bg-slate-950/90 p-2 focus-within:border-emerald-500/60 focus-within:ring-1 focus-within:ring-emerald-500/30">
-              <textarea
-                ref={textareaRef}
-                rows={1}
-                value={input}
-                onChange={handleInputResize}
-                onKeyDown={handleKeyDown}
-                disabled={isAsking}
-                placeholder={
-                  multiSelectMode
-                    ? `Ask across ${selectedDocs.length} selected PDFs...`
-                    : `Ask a question about ${activeDoc.fileName}...`
-                }
-                className="max-h-40 min-h-[40px] flex-1 resize-none bg-transparent px-2.5 py-2 text-sm text-slate-100 placeholder-slate-500 focus:outline-none disabled:cursor-not-allowed disabled:opacity-50"
-              />
-              <button
-                type="submit"
-                disabled={isAsking || !input.trim()}
-                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-500 text-slate-950 transition hover:bg-emerald-400 disabled:cursor-not-allowed disabled:bg-slate-800 disabled:text-slate-500"
-                aria-label="Send question"
-              >
-                {isAsking ? (
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                ) : (
-                  <Send className="h-4 w-4" />
-                )}
-              </button>
-            </div>
-            <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
+        <>
+          <div className="flex min-h-[108px] shrink-0 items-center border-t border-slate-800/80 bg-slate-900/70 px-4 py-3 backdrop-blur-md sm:px-6">
+            <form onSubmit={handleSubmit} className="mx-auto w-full max-w-3xl">
+              <div className="flex items-end gap-2 rounded-2xl border border-slate-700/80 bg-slate-950/90 p-2 focus-within:border-emerald-500/60 focus-within:ring-1 focus-within:ring-emerald-500/30">
+                <textarea
+                  ref={textareaRef}
+                  rows={1}
+                  value={input}
+                  onChange={handleInputResize}
+                  onKeyDown={handleKeyDown}
+                  disabled={isAsking}
+                  placeholder={
+                    multiSelectMode
+                      ? `Ask across ${selectedDocs.length} selected PDFs...`
+                      : 'Ask a question about this PDF...'
+                  }
+                  className="max-h-40 min-h-[40px] flex-1 resize-none bg-transparent px-2.5 py-2 text-sm text-slate-100 placeholder-slate-500 focus:outline-none disabled:cursor-not-allowed disabled:opacity-50"
+                />
+                <button
+                  type="submit"
+                  disabled={isAsking || !input.trim()}
+                  className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-500 text-slate-950 transition hover:bg-emerald-400 disabled:cursor-not-allowed disabled:bg-slate-800 disabled:text-slate-500"
+                  aria-label="Send question"
+                >
+                  {isAsking ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <Send className="h-4 w-4" />
+                  )}
+                </button>
+              </div>
+            </form>
+          </div>
+          <div className="flex min-h-[68px] shrink-0 items-center border-t border-slate-800/80 bg-slate-950/60 px-4 py-2.5 backdrop-blur-md sm:px-6">
+            <div className="flex w-full flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
               <span className="flex items-center gap-1.5">
                 <kbd className="rounded border border-slate-700/80 bg-slate-800/80 px-1.5 py-0.5 font-mono text-[11px] text-slate-300">
                   Enter
@@ -589,8 +593,8 @@ export default function ChatWindow({
               </span>
               <span>Verify answers using clickable page citations</span>
             </div>
-          </form>
-        </div>
+          </div>
+        </>
       ) : (
         <footer className="flex min-h-[68px] shrink-0 items-center border-t border-slate-800/80 bg-slate-900/50 px-4 py-2.5 backdrop-blur-md sm:px-6">
           <div className="flex w-full flex-col gap-1 text-xs">
